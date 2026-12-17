@@ -96,9 +96,9 @@ echo "Done. Values for GitHub Variables (step 3)."
 if [ -z "${DEPLOY_REGION}" ]; then
   echo "AWS_REGION is unknown: set it to your deploy region after pasting."
 fi
-echo "Paste into your terminal to use them as shell variables:"
+echo "Paste into your terminal to set them as shell variables:"
 echo
-echo "export GITHUB_REPO=${GITHUB_REPO}"
-echo "export AWS_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
-echo "export AWS_ACCOUNT_ID=${AWS_ACCOUNT_ID}"
-echo "export AWS_REGION=${DEPLOY_REGION}"
+echo "GITHUB_REPO=${GITHUB_REPO}"
+echo "AWS_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
+echo "AWS_ACCOUNT_ID=${AWS_ACCOUNT_ID}"
+echo "AWS_REGION=${DEPLOY_REGION}"

@@ -43,7 +43,7 @@ fork 한 저장소 **Settings** 에서:
 
 #### 방법 B: gh 명령 (A 대신)
 
-`gh auth login` 이 되어 있어야 한다. 2단계 마지막에 출력된 `export ...` 4줄을 터미널에 붙여넣은 뒤 실행한다.
+`gh auth login` 이 되어 있어야 한다. 2단계 마지막에 출력된 4줄(`GITHUB_REPO=...` 등)을 터미널에 붙여넣은 뒤 실행한다.
 
 ```bash
 gh variable set AWS_ROLE_ARN --repo "$GITHUB_REPO" --body "$AWS_ROLE_ARN"
