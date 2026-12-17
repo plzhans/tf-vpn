@@ -89,8 +89,16 @@ echo "[3/3] Policy AdministratorAccess"
 aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
 echo "      attached"
 
+DEPLOY_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2> /dev/null || true)}}"
+
 echo
-echo "Add these in GitHub repo Settings > Secrets and variables > Actions > Variables:"
-echo "  AWS_ROLE_ARN   = arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
-echo "  AWS_ACCOUNT_ID = ${AWS_ACCOUNT_ID}"
-echo "  AWS_REGION     = ${AWS_REGION:-$(aws configure get region || echo '<deploy region>')}"
+echo "Done. Values for GitHub Variables (step 3)."
+if [ -z "${DEPLOY_REGION}" ]; then
+  echo "AWS_REGION is unknown: set it to your deploy region after pasting."
+fi
+echo "Paste into your terminal to use them as shell variables:"
+echo
+echo "export GITHUB_REPO=${GITHUB_REPO}"
+echo "export AWS_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
+echo "export AWS_ACCOUNT_ID=${AWS_ACCOUNT_ID}"
+echo "export AWS_REGION=${DEPLOY_REGION}"

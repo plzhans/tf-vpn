@@ -43,13 +43,12 @@ fork 한 저장소 **Settings** 에서:
 
 #### 방법 B: gh 명령 (A 대신)
 
-`gh auth login` 이 되어 있어야 한다. 아래는 `plzhans/tf-vpn` 기준 예시다.
+`gh auth login` 이 되어 있어야 한다. 2단계 마지막에 출력된 `export ...` 4줄을 터미널에 붙여넣은 뒤 실행한다.
 
 ```bash
-GITHUB_REPO=plzhans/tf-vpn
-gh variable set AWS_ROLE_ARN --repo "$GITHUB_REPO" --body arn:aws:iam::123456789012:role/github-actions-tf-vpn
-gh variable set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body 123456789012
-gh variable set AWS_REGION --repo "$GITHUB_REPO" --body ap-northeast-2
+gh variable set AWS_ROLE_ARN --repo "$GITHUB_REPO" --body "$AWS_ROLE_ARN"
+gh variable set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body "$AWS_ACCOUNT_ID"
+gh variable set AWS_REGION --repo "$GITHUB_REPO" --body "$AWS_REGION"
 ```
 
 `production` 을 만들고 승인자를 나로 지정한다.
