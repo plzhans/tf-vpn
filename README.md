@@ -32,10 +32,31 @@ cd tf-vpn
 
 ### 3. GitHub 설정
 
+웹 화면 또는 `gh` 명령 중 하나로 한다. 값은 2단계에서 출력된 것을 쓴다.
+
+**웹 화면**
+
 fork 한 저장소 **Settings** 에서:
 
-1. **Secrets and variables → Actions → Variables** → 2단계에서 출력된 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID`, `AWS_REGION` 추가
+1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID`, `AWS_REGION` 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
+
+**gh 명령**
+
+`gh auth login` 이 되어 있어야 한다. 아래는 `plzhans/tf-vpn` 기준 예시다.
+
+```bash
+GITHUB_REPO=plzhans/tf-vpn
+gh variable set AWS_ROLE_ARN --repo "$GITHUB_REPO" --body arn:aws:iam::123456789012:role/github-actions-tf-vpn
+gh variable set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body 123456789012
+gh variable set AWS_REGION --repo "$GITHUB_REPO" --body ap-northeast-2
+```
+
+`production` 을 만들고 승인자를 나로 지정한다.
+
+```bash
+gh api -X PUT "repos/$GITHUB_REPO/environments/production" -F 'reviewers[][type]=User' -F "reviewers[][id]=$(gh api user --jq .id)"
+```
 
 ### 4. 배포
 
