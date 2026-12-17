@@ -29,13 +29,22 @@ brew install awscli gh
 
 ## 3. 로그인
 
-```bash
-# AWS: SSO 프로필 생성 (처음 한 번) 후 로그인
-aws configure sso --profile tf-vpn     # SSO start URL, 리전, 계정, 권한 세트(AdministratorAccess) 선택
-aws sso login --profile tf-vpn
-aws sts get-caller-identity --profile tf-vpn   # 배포할 계정이 맞는지 확인
+AWS SSO 프로필을 만든다 (처음 한 번). SSO start URL, 리전, 계정, 권한 세트(`AdministratorAccess`)를 차례로 고른다.
 
-# GitHub
+```bash
+aws configure sso --profile tf-vpn
+```
+
+로그인하고, 배포할 계정이 맞는지 확인한다.
+
+```bash
+aws sso login --profile tf-vpn
+aws sts get-caller-identity --profile tf-vpn
+```
+
+GitHub 에 로그인한다.
+
+```bash
 gh auth login
 ```
 
@@ -81,10 +90,15 @@ GitHub 모바일 앱에서도 승인할 수 있다.
 브라우저의 AWS 콘솔에서 한다.
 
 1. AWS 콘솔 → **EC2** → 인스턴스 `hvpn-ec2-wireguard` 선택 → **연결** → **Session Manager** → **연결**
-2. 열린 브라우저 터미널에 입력:
+2. 열린 브라우저 터미널에 입력한다.
+
+   휴대폰: QR 코드를 띄워서 스캔한다.
    ```bash
-   sudo qrencode -t ansiutf8 < /etc/wireguard/clients/client1.conf   # 휴대폰: QR 스캔
-   sudo cat /etc/wireguard/clients/client1.conf                      # PC: 복사해서 파일로 저장
+   sudo qrencode -t ansiutf8 < /etc/wireguard/clients/client1.conf
+   ```
+   PC: 내용을 복사해서 `.conf` 파일로 저장한다.
+   ```bash
+   sudo cat /etc/wireguard/clients/client1.conf
    ```
 3. WireGuard 앱 ([다운로드](https://www.wireguard.com/install/)) 에서 QR 스캔 또는 파일 가져오기 → 연결
 

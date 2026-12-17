@@ -58,15 +58,20 @@ state 버킷: `<RESOURCE_PREFIX>-tfstate-<AWS_ACCOUNT_ID>-<리전코드>` (S3 na
 
 ## 로컬 실행
 
+`.env` 를 만들고 `AWS_ACCOUNT_ID`, `AWS_PROFILE` 등을 채운다.
+
 ```bash
-cp .env.example .env     # AWS_ACCOUNT_ID 등 채우기, AWS_PROFILE 지정
-make fmt / make fmt-fix
-make validate            # 인프라 접속 없음
-make plan
-make apply
-make output              # ec2 output. EIP 는 terragrunt output --working-dir terraform/aws/eip
-make destroy
+cp .env.example .env
 ```
+
+| 명령 | 내용 |
+|---|---|
+| `make fmt` / `make fmt-fix` | 포맷 검사 / 수정 |
+| `make validate` | 검증 (인프라 접속 없음) |
+| `make plan` | 변경 확인 |
+| `make apply` | 배포 |
+| `make output` | ec2 output (EIP 는 `terragrunt output --working-dir terraform/aws/eip`) |
+| `make destroy` | 삭제 |
 
 state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는다.
 
@@ -139,14 +144,18 @@ provider cache server 를 쓰는 이유: `TF_PLUGIN_CACHE_DIR` 는 `run --all` �
 
 ### lock 파일
 
-`.terraform.lock.hcl` 은 CI(linux_amd64) 와 로컬(darwin) 해시를 모두 담아야 한다. 없으면 CI 에서 provider cache 사용 시 checksum 오류가 난다. provider 버전을 바꾸면:
+`.terraform.lock.hcl` 은 CI(linux_amd64) 와 로컬(darwin) 해시를 모두 담아야 한다. 없으면 CI 에서 provider cache 사용 시 checksum 오류가 난다.
+
+provider 버전을 바꾸면 의존성 없는 유닛(`vpc`) 하나에서 lock 파일을 만든다. `run --all` 로 하면 dependency output 이 필요한 유닛이 실패한다. `AWS_ACCOUNT_ID` 는 접속하지 않으므로 더미 값이다.
 
 ```bash
 cd terraform/aws/vpc
 AWS_ACCOUNT_ID=000000000000 terragrunt init -backend=false
 AWS_ACCOUNT_ID=000000000000 terragrunt providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=darwin_amd64
-# 모든 유닛이 같은 provider 를 쓰므로 나머지 유닛에 복사
-for u in ../*/; do cp .terraform.lock.hcl "$u"; done
 ```
 
-(`run --all` 로 하면 dependency output 이 필요한 유닛은 실패하므로 의존성 없는 유닛 하나에서 만들어 복사한다.)
+모든 유닛이 같은 provider 를 쓰므로 나머지 유닛에 복사한다.
+
+```bash
+for u in ../*/; do cp .terraform.lock.hcl "$u"; done
+```
