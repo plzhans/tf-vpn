@@ -2,21 +2,19 @@
 
 GitHub Actions 로 내 AWS 계정에 WireGuard VPN 서버를 만든다. 구현 설명은 [DEVELOP.md](DEVELOP.md).
 
-## 1. 설치
+## 1. Fork
+
+1. 이 저장소 오른쪽 위 **Fork** → **Create fork**
+2. fork 한 저장소의 **Actions** 탭 → **I understand my workflows, go ahead and enable them**
+
+## 2. 설치
 
 ```bash
 brew install awscli gh qrencode
-```
-
-## 2. Fork
-
-```bash
 gh auth login
-gh repo fork plzhans/tf-vpn --clone
+gh repo clone <내 GitHub 아이디>/tf-vpn
 cd tf-vpn
 ```
-
-fork 한 저장소의 **Actions** 탭에서 워크플로를 활성화한다.
 
 ## 3. AWS 로그인
 
