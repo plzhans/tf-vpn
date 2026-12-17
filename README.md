@@ -86,7 +86,6 @@ AWS(OIDC provider + 배포 역할)와 GitHub(Variables + Environment) 설정을 
 
 ```bash
 brew install awscli gh
-brew install --cask session-manager-plugin   # (선택) EC2 접속용 SSM
 ```
 
 #### 2. 로그인
