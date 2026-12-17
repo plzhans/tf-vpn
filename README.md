@@ -16,16 +16,7 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한다. AWS 콘솔의 **IAM** 에서 두 가지를 만든다.
-
-| 리소스 | 이름 | 역할 |
-|---|---|---|
-| Identity provider | `token.actions.githubusercontent.com` | GitHub Actions 가 발급한 토큰을 AWS 가 믿게 한다 |
-| 역할 | `github-actions-tf-vpn` | Actions 가 배포할 때 쓰는 역할 (권한 `AdministratorAccess`) |
-
-역할은 내 저장소의 `main` 브랜치(plan)와 Environment `production`(apply, 승인 후)에서만 쓸 수 있게 한다. 다른 저장소, 다른 브랜치, Pull Request 에서는 쓸 수 없다.
-
-아래는 `plzhans/tf-vpn` 기준 예시다. `plzhans` 를 내 GitHub 아이디로 바꾼다.
+AWS 콘솔 **IAM** 에서 한다. 예시는 `plzhans/tf-vpn` 기준이니 `plzhans` 를 내 GitHub 아이디로 바꾼다.
 
 **Identity provider 추가**
 
@@ -47,7 +38,7 @@ GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한�
 **신뢰 정책에 `production` 추가**
 
 1. 만든 역할 → **Trust relationships → Edit trust policy**
-2. 아래 내용으로 바꾼다. `123456789012` 는 내 AWS 계정 ID(콘솔 오른쪽 위)로 바꾼다.
+2. 아래로 바꾼다. `123456789012` 는 내 계정 ID(콘솔 오른쪽 위)로 바꾼다.
 
 ```json
 {
@@ -76,7 +67,7 @@ GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한�
 ```
 
 3. **Update policy**
-4. 역할 **Summary** 의 **ARN** 을 복사해 둔다 (`arn:aws:iam::123456789012:role/github-actions-tf-vpn`)
+4. 역할 **ARN** 을 복사해 둔다
 
 ### 3. GitHub 설정
 
@@ -124,13 +115,11 @@ tfenv install
 
 #### IAM Identity Center 켜기 (처음 한 번, AWS 콘솔)
 
-개인 계정에서도 무료로 쓸 수 있다. 켜면 AWS Organizations 도 함께 만들어진다 (무료).
-
 1. **IAM Identity Center** → **Enable**
 2. **Users** → **Add user** → 초대 메일에서 비밀번호 설정
 3. **Permission sets** → **Create permission set** → **Predefined** → `AdministratorAccess`
 4. **AWS accounts** → 내 계정 선택 → **Assign users or groups** → 2의 사용자, 3의 권한 세트
-5. **Dashboard** 의 **AWS access portal URL** 을 복사해 둔다 (`https://d-xxxxxxxxxx.awsapps.com/start`)
+5. **Dashboard** 의 **AWS access portal URL** 을 복사해 둔다
 
 #### CLI 프로필 만들기 (처음 한 번)
 
