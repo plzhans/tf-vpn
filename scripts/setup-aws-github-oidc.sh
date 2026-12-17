@@ -15,8 +15,23 @@ OIDC_URL="token.actions.githubusercontent.com"
 # GitHub repository: argument, or ask
 GITHUB_REPO="${1:-}"
 if [ -z "${GITHUB_REPO}" ]; then
-  read -r -p "GitHub repository (owner/repo): " GITHUB_REPO
+  read -r -p "GitHub repository (owner/repo or URL): " GITHUB_REPO
 fi
+
+# Accept any of these and turn them into owner/repo:
+#   owner/repo, /owner/repo
+#   https://github.com/owner/repo(.git)
+#   github.com/owner/repo
+#   git@github.com:owner/repo.git
+#   ssh://git@github.com/owner/repo.git
+GITHUB_REPO=$(echo "${GITHUB_REPO}" | sed -E \
+  -e 's#^[[:space:]]+|[[:space:]]+$##g' \
+  -e 's#^[a-z+]+://##' \
+  -e 's#^[^@/]+@##' \
+  -e 's#^github\.com[:/]##' \
+  -e 's#\.git/?$##' \
+  -e 's#^/+|/+$##g')
+
 if [[ ! "${GITHUB_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "Invalid repository: '${GITHUB_REPO}' (expected owner/repo)" >&2
   exit 1

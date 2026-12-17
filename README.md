@@ -28,7 +28,7 @@ cd tf-vpn
 ./scripts/setup-aws-github-oidc.sh
 ```
 
-`GitHub repository` 에 내 fork 저장소(예: `plzhans/tf-vpn`)를 입력하고, 계정이 맞으면 `y`. 마지막에 3단계에서 등록할 값이 출력된다. 여러 번 실행해도 된다.
+`GitHub repository` 에 내 fork 저장소를 입력하고 (`plzhans/tf-vpn`, HTTPS 주소, SSH 주소 모두 가능), 계정이 맞으면 `y`. 마지막에 3단계에서 등록할 값이 출력된다. 여러 번 실행해도 된다.
 
 ### 3. GitHub 설정
 
