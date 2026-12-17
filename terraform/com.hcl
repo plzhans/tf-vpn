@@ -14,6 +14,7 @@ locals {
     "ap-northeast-2" = "apne2"
     "ap-northeast-1" = "apne1"
     "us-east-1"      = "use1"
+    "ap-southeast-2" = "apse2"
   }
   aws_region_code = local.aws_region_codes[local.env_locals.aws_region]
 
