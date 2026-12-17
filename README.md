@@ -16,59 +16,25 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-터미널(또는 AWS CloudShell)에서 한다.
-
-AWS 에 로그인한다. 리전은 배포할 리전이다.
+터미널(또는 AWS CloudShell)에서 한다. 리전은 배포할 리전, `plzhans/tf-vpn` 은 내 저장소로 바꾼다.
 
 ```bash
 aws login --region ap-northeast-2
 ```
 
-GitHub Actions 용 Identity provider 를 만든다.
-
 ```bash
-aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+git clone https://github.com/plzhans/tf-vpn.git
+cd tf-vpn
+./scripts/init-aws.sh plzhans/tf-vpn
 ```
 
-`EntityAlreadyExists` 가 나오면 이미 있는 것이니 넘어간다.
-
-배포 역할을 만든다. `GITHUB_REPO` 를 내 저장소로 바꾼다. 출력되는 ARN 을 복사해 둔다.
-
-```bash
-GITHUB_REPO=plzhans/tf-vpn
-AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-```
-
-```bash
-aws iam create-role --role-name github-actions-tf-vpn --query Role.Arn --output text --assume-role-policy-document "$(cat <<EOF
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": { "Federated": "arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com" },
-    "Action": "sts:AssumeRoleWithWebIdentity",
-    "Condition": {
-      "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-      "StringLike": { "token.actions.githubusercontent.com:sub": [
-        "repo:${GITHUB_REPO}:ref:refs/heads/main",
-        "repo:${GITHUB_REPO}:environment:production"
-      ]}
-    }
-  }]
-}
-EOF
-)"
-```
-
-```bash
-aws iam attach-role-policy --role-name github-actions-tf-vpn --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-```
+마지막에 3단계에서 등록할 값이 출력된다. 여러 번 실행해도 된다.
 
 ### 3. GitHub 설정
 
 fork 한 저장소 **Settings** 에서:
 
-1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN` (2단계 역할 ARN), `AWS_ACCOUNT_ID` (계정 ID), `AWS_REGION` (배포 리전) 추가
+1. **Secrets and variables → Actions → Variables** → 2단계에서 출력된 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID`, `AWS_REGION` 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
 
 ### 4. 배포
