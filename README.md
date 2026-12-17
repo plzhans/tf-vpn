@@ -12,13 +12,6 @@ AWS 로그인 (공통)
 brew install awscli
 ```
 
-CI 설정 (GitHub)
-
-```bash
-brew install gh
-gh auth login
-```
-
 로컬 배포 (terraform `.terraform-version`, terragrunt `.terragrunt-version` 버전 사용)
 
 ```bash
@@ -61,26 +54,29 @@ export AWS_PROFILE=tf-vpn
 1. 이 저장소 오른쪽 위 **Fork** → **Create fork**
 2. fork 한 저장소의 **Actions** 탭 → **I understand my workflows, go ahead and enable them**
 
-### 2. 최초 설정
+### 2. AWS 설정
 
-AWS(OIDC, 배포 역할)와 GitHub(Variables, 승인 단계 `production`)를 설정한다.
+GitHub Actions 가 쓸 배포 역할을 만든다. 끝나면 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 값이 출력된다.
 
 ```bash
-gh repo clone <내 GitHub 아이디>/tf-vpn
+git clone https://github.com/<내 GitHub 아이디>/tf-vpn.git
 cd tf-vpn
 ./scripts/bootstrap-github-oidc.sh
 ```
 
-### 3. 배포
+### 3. GitHub 설정
 
-```bash
-gh workflow run terraform --ref main
-gh run watch
-```
+fork 한 저장소 **Settings** 에서:
 
-`apply` 가 승인 대기로 멈추면 실행 화면에서 **Review deployments → Approve and deploy**.
+1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 추가 (2단계 출력 값)
+2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
 
-### 4. 삭제
+### 4. 배포
+
+1. **Actions → terraform → Run workflow** (`main`)
+2. `apply` 가 승인 대기로 멈추면 **Review deployments → Approve and deploy**
+
+### 5. 삭제
 
 (작성 예정)
 
@@ -136,6 +132,5 @@ qrencode -t ansiutf8 < client1.conf
 |---|---|
 | OS | macOS 26.6.2 (arm64) |
 | AWS CLI | 2.44.2 |
-| GitHub CLI | 2.108.0 |
 | Terraform | 1.14.8 |
 | Terragrunt | 1.1.6 |

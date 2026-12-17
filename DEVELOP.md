@@ -112,8 +112,8 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 | 1 | AWS | IAM OIDC provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`) |
 | 2 | AWS | 배포 역할 `github-actions-<repo>` 생성 / 신뢰 정책 갱신 |
 | 3 | AWS | 권한 정책 연결 (기본 `AdministratorAccess`) |
-| 4 | GitHub | Repository Variables `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` |
-| 5 | GitHub | Environment `production` 생성, 승인자 = `gh` 로그인 사용자 |
+| 4 | GitHub (gh 로그인 시) | Repository Variables `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` |
+| 5 | GitHub (gh 로그인 시) | Environment `production` 생성, 승인자 = `gh` 로그인 사용자 |
 
 신뢰 정책은 아래 두 `sub` 만 허용한다 (다른 브랜치 / fork 는 assume 불가):
 
