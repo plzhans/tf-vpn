@@ -32,20 +32,41 @@ brew install qrencode
 
 ## AWS 로그인
 
+### 1. IAM Identity Center 켜기 (처음 한 번, AWS 콘솔)
+
+개인 계정에서도 무료로 쓸 수 있다. 켜면 AWS Organizations 도 함께 만들어진다 (무료).
+
+1. **IAM Identity Center** → **Enable**
+2. **Users** → **Add user** → 초대 메일에서 비밀번호 설정
+3. **Permission sets** → **Create permission set** → **Predefined** → `AdministratorAccess`
+4. **AWS accounts** → 내 계정 선택 → **Assign users or groups** → 2의 사용자, 3의 권한 세트
+5. **Dashboard** 의 **AWS access portal URL** 을 복사해 둔다 (`https://d-xxxxxxxxxx.awsapps.com/start`)
+
+### 2. CLI 프로필 만들기 (처음 한 번)
+
 ```bash
 aws configure sso --profile tf-vpn
 ```
 
-질문에는 아래처럼 답하고 나머지는 Enter. 브라우저가 열리면 로그인 후 허용한다.
-
 | 질문 | 입력 |
 |---|---|
 | SSO session name | `tf-vpn` |
-| SSO start URL | IAM Identity Center 의 AWS access portal URL |
+| SSO start URL | 1-5 의 AWS access portal URL |
 | SSO region | IAM Identity Center 를 켠 리전 (예: `ap-northeast-2`) |
-| 계정 / 역할 | 배포할 계정, `AdministratorAccess` 선택 |
+| SSO registration scopes | Enter |
 
-다음부터는 로그인만 한다.
+브라우저가 열리면 로그인 후 **Allow**. 터미널로 돌아와서:
+
+| 질문 | 입력 |
+|---|---|
+| 계정 / 역할 | 내 계정, `AdministratorAccess` (하나면 자동 선택) |
+| Default client Region | `ap-northeast-2` |
+| CLI default output format | Enter |
+| Profile name | Enter (`tf-vpn`) |
+
+### 3. 로그인
+
+다음부터는 이것만 한다.
 
 ```bash
 aws sso login --profile tf-vpn
