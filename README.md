@@ -16,33 +16,73 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한다. 스크립트가 만드는 것:
+GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한다. AWS 콘솔의 **IAM** 에서 두 가지를 만든다.
 
 | 리소스 | 이름 | 역할 |
 |---|---|---|
-| IAM OIDC provider | `token.actions.githubusercontent.com` | GitHub Actions 가 발급한 토큰을 AWS 가 믿게 한다 |
-| IAM 역할 | `github-actions-tf-vpn` | Actions 가 배포할 때 쓰는 역할 (권한 `AdministratorAccess`) |
+| Identity provider | `token.actions.githubusercontent.com` | GitHub Actions 가 발급한 토큰을 AWS 가 믿게 한다 |
+| 역할 | `github-actions-tf-vpn` | Actions 가 배포할 때 쓰는 역할 (권한 `AdministratorAccess`) |
 
-역할은 내 저장소의 아래 두 경우에만 쓸 수 있다. 다른 저장소, 다른 브랜치, Pull Request 에서는 쓸 수 없다.
+역할은 내 저장소의 `main` 브랜치(plan)와 Environment `production`(apply, 승인 후)에서만 쓸 수 있게 한다. 다른 저장소, 다른 브랜치, Pull Request 에서는 쓸 수 없다.
 
-- `main` 브랜치 (plan)
-- Environment `production` (apply, 승인 후)
+아래는 `plzhans/tf-vpn` 기준 예시다. `plzhans` 를 내 GitHub 아이디로 바꾼다.
 
-AWS 콘솔 위쪽의 **CloudShell** 아이콘을 눌러 열고 실행한다. 아래는 `plzhans/tf-vpn` 기준 예시다. `plzhans` 를 내 GitHub 아이디로 바꾼다.
+**Identity provider 추가**
 
-```bash
-git clone https://github.com/plzhans/tf-vpn.git
-cd tf-vpn
-GITHUB_REPO=plzhans/tf-vpn ./scripts/bootstrap-github-oidc.sh
+1. **IAM → Identity providers → Add provider**
+2. Provider type **OpenID Connect**
+3. Provider URL `https://token.actions.githubusercontent.com`
+4. Audience `sts.amazonaws.com`
+5. **Add provider**
+
+**역할 만들기**
+
+1. **IAM → Roles → Create role**
+2. Trusted entity type **Web identity**
+3. Identity provider `token.actions.githubusercontent.com`, Audience `sts.amazonaws.com`
+4. GitHub organization `plzhans`, GitHub repository `tf-vpn`, GitHub branch `main` → **Next**
+5. 권한 `AdministratorAccess` 체크 → **Next**
+6. Role name `github-actions-tf-vpn` → **Create role**
+
+**신뢰 정책에 `production` 추가**
+
+1. 만든 역할 → **Trust relationships → Edit trust policy**
+2. 아래 내용으로 바꾼다. `123456789012` 는 내 AWS 계정 ID(콘솔 오른쪽 위)로 바꾼다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+        },
+        "StringLike": {
+          "token.actions.githubusercontent.com:sub": [
+            "repo:plzhans/tf-vpn:ref:refs/heads/main",
+            "repo:plzhans/tf-vpn:environment:production"
+          ]
+        }
+      }
+    }
+  ]
+}
 ```
 
-끝나면 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 값이 출력된다. 여러 번 실행해도 된다.
+3. **Update policy**
+4. 역할 **Summary** 의 **ARN** 을 복사해 둔다 (`arn:aws:iam::123456789012:role/github-actions-tf-vpn`)
 
 ### 3. GitHub 설정
 
 fork 한 저장소 **Settings** 에서:
 
-1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 추가 (2단계 출력 값)
+1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN` (2단계 역할 ARN), `AWS_ACCOUNT_ID` (계정 ID) 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
 
 ### 4. 배포

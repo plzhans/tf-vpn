@@ -23,8 +23,6 @@ terraform/
     ├── eip/     eip_wireguard.hcl
     └── ec2/     ec2_wireguard.hcl      → subnet, sg, iam, eip (rtb 이후 실행)
         └── templates/wireguard.sh.tftpl
-scripts/
-└── bootstrap-github-oidc.sh     # GitHub Actions ↔ AWS OIDC 최초 설정
 .github/
 ├── workflows/terraform.yml      # CI
 └── actions/setup-tools/         # terraform / terragrunt 설치 + 캐시
@@ -103,19 +101,11 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 - plan / apply 는 `concurrency: terraform-deploy` 로 동시 실행을 막는다.
 - `--backend-bootstrap`: state 버킷이 없으면 첫 실행 때 만든다.
 
-### OIDC 부트스트랩
+### OIDC
 
-[scripts/bootstrap-github-oidc.sh](scripts/bootstrap-github-oidc.sh). 여러 번 실행해도 된다 (있으면 건너뛰고, 신뢰 정책 / 승인자는 덮어씀).
+CI 는 GitHub OIDC 토큰으로 배포 역할을 assume 한다 (장기 액세스 키 없음). Identity provider 와 역할은 README 2단계대로 콘솔에서 사람이 만든다.
 
-| 단계 | 대상 | 내용 |
-|---|---|---|
-| 1 | AWS | IAM OIDC provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`) |
-| 2 | AWS | 배포 역할 `github-actions-<repo>` 생성 / 신뢰 정책 갱신 |
-| 3 | AWS | 권한 정책 연결 (기본 `AdministratorAccess`) |
-| 4 | GitHub (gh 로그인 시) | Repository Variables `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` |
-| 5 | GitHub (gh 로그인 시) | Environment `production` 생성, 승인자 = `gh` 로그인 사용자 |
-
-신뢰 정책은 아래 두 `sub` 만 허용한다 (다른 브랜치 / fork 는 assume 불가):
+신뢰 정책은 아래 두 `sub` 만 허용한다 (다른 브랜치 / fork / PR 은 assume 불가):
 
 ```json
 "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
@@ -126,17 +116,7 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 ```
 
 - plan job 은 environment 가 없으므로 `ref:refs/heads/main`, apply job 은 `environment: production` 이므로 `environment:production` 으로 토큰이 발급된다.
-- 역할을 CI 가 관리하지 않는 이유: CI 자신의 자격 증명이라 잘못 바꾸면 스스로 잠긴다. 리소스도 2개뿐이라 state 없이 CLI 로 둔다.
-
-옵션 (환경변수):
-
-| 변수 | 기본값 | 설명 |
-|---|---|---|
-| `GITHUB_REPO` | git remote origin | `owner/repo` |
-| `ROLE_NAME` | `github-actions-<repo>` | 배포 역할 이름 |
-| `POLICY_ARN` | `arn:aws:iam::aws:policy/AdministratorAccess` | 역할에 연결할 정책 |
-| `GH_ENV_NAME` | `production` | apply 용 Environment |
-| `SKIP_GH` | - | `1` 이면 GitHub 설정 생략 (출력된 값을 직접 등록) |
+- 역할을 Terraform(CI) 으로 관리하지 않는 이유: CI 자신의 자격 증명이라 잘못 바꾸면 스스로 잠긴다.
 
 ### 캐시
 
