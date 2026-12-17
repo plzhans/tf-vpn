@@ -5,6 +5,9 @@ data "aws_ssm_parameter" "ami" {
   name = var.ami_ssm_parameter
 }
 
+# provider default_tags 는 volume_tags 에 적용되지 않아 직접 합친다
+data "aws_default_tags" "this" {}
+
 resource "aws_instance" "this" {
   ami                    = var.ami_id != null ? var.ami_id : data.aws_ssm_parameter.ami[0].value
   instance_type          = var.instance_type
@@ -29,7 +32,7 @@ resource "aws_instance" "this" {
   }
 
   tags        = merge(var.tags, { Name = var.name })
-  volume_tags = merge(var.tags, { Name = "${var.name}-root" })
+  volume_tags = merge(data.aws_default_tags.this.tags, var.tags, { Name = "${var.name}-root" })
 
   lifecycle {
     # SSM 파라미터의 AMI 최신화로 인한 재생성 방지 (교체하려면 replace 또는 ami_id 지정)

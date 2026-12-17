@@ -46,7 +46,10 @@ remote_state {
     encrypt      = true
     use_lockfile = true
 
-    # 버킷이 없으면 terragrunt 가 생성
+    # 버킷이 없으면 terragrunt 가 생성 (terraform 이 만들지 않아 provider default_tags 가 붙지 않으므로 직접 지정)
     disable_bucket_update = false
+    s3_bucket_tags = {
+      ManagedByTerraform = "True"
+    }
   }
 }

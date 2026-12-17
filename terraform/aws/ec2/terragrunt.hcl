@@ -11,7 +11,7 @@ dependency "subnet" {
   config_path = "../subnet"
 
   mock_outputs                            = { subnets = { vpn-public-a = { id = "subnet-00000000" } } }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   skip_outputs                            = contains(["validate", "init"], get_terraform_command())
 }
 
@@ -19,7 +19,7 @@ dependency "sg" {
   config_path = "../sg"
 
   mock_outputs                            = { security_groups = { wireguard = { id = "sg-00000000" } } }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   skip_outputs                            = contains(["validate", "init"], get_terraform_command())
 }
 
@@ -27,7 +27,7 @@ dependency "iam" {
   config_path = "../iam"
 
   mock_outputs                            = { instance_profiles = { wireguard = { name = "mock-profile" } } }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   skip_outputs                            = contains(["validate", "init"], get_terraform_command())
 }
 
@@ -35,7 +35,7 @@ dependency "eip" {
   config_path = "../eip"
 
   mock_outputs                            = { eips = { wireguard = { allocation_id = "eipalloc-00000000", public_ip = "0.0.0.0" } } }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   skip_outputs                            = contains(["validate", "init"], get_terraform_command())
 }
 

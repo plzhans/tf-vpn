@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# 매일 새벽 4시(KST) 전체 삭제. 승인 없이 실행한다 (켜두고 잊어버리는 비용 방지)
+#   schedule 은 UTC 기준: 19:00 UTC = 04:00 KST. GitHub 사정으로 수 분 ~ 수십 분 늦을 수 있다
+#   Actions 탭에서 수동 실행(workflow_dispatch)도 가능
+#   배포된 것이 없으면 아무것도 지우지 않고 끝난다
+# ---------------------------------------------------------------------------
+name: destroy-nightly
+
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TG_NON_INTERACTIVE: "true"
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    # plan / apply 가 돌고 있으면 끝난 뒤에 실행
+    concurrency:
+      group: terraform-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC (main 브랜치 토큰)
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+      RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: destroy
+        run: terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- destroy -no-color

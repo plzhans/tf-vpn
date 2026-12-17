@@ -35,8 +35,20 @@ fi
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 OIDC_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/${OIDC_URL}"
 
+# GitHub IDs: newer repos send the token subject as repo:owner@<owner id>/repo@<repo id>:...
+# (immutable subject). Allow both forms. Public repos only (GitHub API without login).
+GITHUB_IDS=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPO}" 2> /dev/null \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["owner"]["id"], d["id"])' 2> /dev/null || true)
+if [ -n "${GITHUB_IDS}" ]; then
+  read -r GITHUB_OWNER_ID GITHUB_REPO_ID <<< "${GITHUB_IDS}"
+  GITHUB_REPO_IMMUTABLE="${GITHUB_REPO%%/*}@${GITHUB_OWNER_ID}/${GITHUB_REPO#*/}@${GITHUB_REPO_ID}"
+else
+  echo "Warning: could not read repository IDs from GitHub API. Only repo:${GITHUB_REPO}:... will be allowed." >&2
+  GITHUB_REPO_IMMUTABLE="${GITHUB_REPO}"
+fi
+
 echo "AWS account : ${AWS_ACCOUNT_ID}"
-echo "Repository  : ${GITHUB_REPO}"
+echo "Repository  : ${GITHUB_REPO} (${GITHUB_REPO_IMMUTABLE})"
 read -r -p "Continue? [y/N]: " ANSWER
 if [[ ! "${ANSWER}" =~ ^[Yy]$ ]]; then
   echo "Aborted"
@@ -55,7 +67,7 @@ else
   echo "      created"
 fi
 
-# 2. Deploy role (usable only from the repo's main branch and production environment)
+# 2. Deploy role (usable only from the repo's main branch and production / destroy environments)
 TRUST_POLICY=$(cat <<EOF
 {
   "Version": "2012-10-17",
@@ -67,7 +79,11 @@ TRUST_POLICY=$(cat <<EOF
       "StringEquals": { "${OIDC_URL}:aud": "sts.amazonaws.com" },
       "StringLike": { "${OIDC_URL}:sub": [
         "repo:${GITHUB_REPO}:ref:refs/heads/main",
-        "repo:${GITHUB_REPO}:environment:production"
+        "repo:${GITHUB_REPO}:environment:production",
+        "repo:${GITHUB_REPO}:environment:destroy",
+        "repo:${GITHUB_REPO_IMMUTABLE}:ref:refs/heads/main",
+        "repo:${GITHUB_REPO_IMMUTABLE}:environment:production",
+        "repo:${GITHUB_REPO_IMMUTABLE}:environment:destroy"
       ]}
     }
   }]

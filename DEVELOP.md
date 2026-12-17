@@ -86,6 +86,7 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 - 저장소가 public 이면 Actions 로그와 `plan.log` 를 누구나 볼 수 있다. VPN 키는 서버 안에서만 만들어져 로그에 나오지 않지만, 계정 ID 와 리소스 구성은 보인다.
 - 리전 / 이름은 Repository Variables (`AWS_REGION`, `RESOURCE_PREFIX`, `ENVIRONMENT`) 로 바꾼다. `RESOURCE_PREFIX` 를 바꾸면 README 6단계의 인스턴스 이름(`hvpn-ec2-wireguard`)도 바뀐다.
 - README 6단계는 `aws ssm send-command` 로 conf 를 읽는다. 출력은 SSM 명령 기록(Run Command)에 남는다.
+- 모든 리소스에 `ManagedByTerraform = "True"` 태그: provider `default_tags`. 예외 처리: EC2 `volume_tags` 는 `aws_default_tags` 를 직접 합치고, state 버킷(terragrunt 생성)은 `s3_bucket_tags`.
 - 받은 `client1.conf` 는 `.gitignore` (`*.conf`) 로 커밋되지 않는다.
 
 ## CI (GitHub Actions)
@@ -97,6 +98,13 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 | validate | 모든 브랜치 push | 안 함 | `make fmt` + `make validate` (init -backend=false) |
 | plan | main push | 함 (OIDC) | `run --all --backend-bootstrap plan` → `plan.log` 아티팩트 + Job Summary |
 | apply | plan 성공 후 | 함 (OIDC) | Environment `production` 승인자가 승인해야 실행 |
+| destroy | apply 성공 후 | 함 (OIDC) | Environment `destroy` 승인자가 승인하면 전체 삭제. 승인 안 하면 대기 (30일 후 만료) |
+
+[.github/workflows/destroy-nightly.yml](.github/workflows/destroy-nightly.yml): 매일 19:00 UTC(04:00 KST) 승인 없이 전체 삭제. 수동 실행 가능. `main` 토큰으로 역할을 쓴다.
+
+- destroy job 은 concurrency 그룹에 넣지 않는다 (승인 대기가 다음 plan / apply 를 막지 않게). 동시 실행은 state 잠금이 막는다.
+- 배포된 것이 없을 때 destroy 가 실패하지 않도록 dependency `mock_outputs_allowed_terraform_commands` 에 `destroy` 포함.
+- `destroy` Environment 가 없으면 GitHub 가 보호 규칙 없이 자동 생성해 승인 없이 실행된다. 반드시 먼저 만든다.
 
 - plan / apply 는 `concurrency: terraform-deploy` 로 동시 실행을 막는다.
 - `--backend-bootstrap`: state 버킷이 없으면 첫 실행 때 만든다.
@@ -105,17 +113,23 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 
 CI 는 GitHub OIDC 토큰으로 배포 역할을 assume 한다 (장기 액세스 키 없음). Identity provider 와 역할은 [scripts/setup-aws-github-oidc.sh](scripts/setup-aws-github-oidc.sh) 로 사람이 한 번 만든다 (멱등: 있으면 건너뛰고, 역할 신뢰 정책은 덮어씀).
 
-신뢰 정책은 아래 두 `sub` 만 허용한다 (다른 브랜치 / fork / PR 은 assume 불가):
+신뢰 정책은 아래 `sub` 만 허용한다 (다른 브랜치 / fork / PR 은 assume 불가):
 
 ```json
 "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
 "StringLike": { "token.actions.githubusercontent.com:sub": [
   "repo:<owner>/<repo>:ref:refs/heads/main",
-  "repo:<owner>/<repo>:environment:production"
+  "repo:<owner>/<repo>:environment:production",
+  "repo:<owner>/<repo>:environment:destroy",
+  "repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main",
+  "repo:<owner>@<owner id>/<repo>@<repo id>:environment:production",
+  "repo:<owner>@<owner id>/<repo>@<repo id>:environment:destroy"
 ]}
 ```
 
-- plan job 은 environment 가 없으므로 `ref:refs/heads/main`, apply job 은 `environment: production` 이므로 `environment:production` 으로 토큰이 발급된다.
+- 최근 저장소는 GitHub immutable subject 가 켜져 있어 `sub` 가 `repo:owner@<id>/repo@<id>:...` 로 온다 (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` 로 확인). 스크립트가 GitHub API 에서 ID 를 읽어 두 형식을 모두 넣는다.
+
+- plan / destroy-nightly 는 environment 가 없으므로 `ref:refs/heads/main`, apply / destroy 는 각 environment 이름으로 토큰이 발급된다.
 - 역할을 Terraform(CI) 으로 관리하지 않는 이유: CI 자신의 자격 증명이라 잘못 바꾸면 스스로 잠긴다.
 
 ### 캐시

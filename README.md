@@ -40,6 +40,7 @@ fork 한 저장소 **Settings** 에서:
 
 1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID`, `AWS_REGION` 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
+3. 같은 방법으로 `destroy` 도 만든다
 
 #### 방법 B: gh 명령 (A 대신)
 
@@ -51,10 +52,11 @@ gh variable set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body "$AWS_ACCOUNT_ID"
 gh variable set AWS_REGION --repo "$GITHUB_REPO" --body "$AWS_REGION"
 ```
 
-`production` 을 만들고 승인자를 나로 지정한다.
+`production`, `destroy` 를 만들고 승인자를 나로 지정한다.
 
 ```bash
 gh api -X PUT "repos/$GITHUB_REPO/environments/production" -F 'reviewers[][type]=User' -F "reviewers[][id]=$(gh api user --jq .id)"
+gh api -X PUT "repos/$GITHUB_REPO/environments/destroy" -F 'reviewers[][type]=User' -F "reviewers[][id]=$(gh api user --jq .id)"
 ```
 
 ### 4. 배포
@@ -77,7 +79,11 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query S
 
 ### 6. 삭제
 
-(작성 예정)
+셋 중 아무거나:
+
+- 배포한 실행 화면에서 `destroy` 가 승인 대기 중이다. **Review deployments → destroy → Approve and deploy**
+- **Actions → destroy-nightly → Run workflow** (승인 없이 바로 삭제)
+- 아무것도 안 해도 매일 새벽 4시(KST)에 자동으로 삭제된다
 
 ## 번외: 로컬에서 직접 실행
 

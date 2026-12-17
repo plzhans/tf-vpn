@@ -3,6 +3,7 @@
 #   validate : 모든 브랜치 push 마다. 인프라 접속 없음 (fmt + init -backend=false + validate)
 #   plan     : main push. AWS 접속 (OIDC) 해서 변경 내용 확인 → plan.log 아티팩트 + Job Summary
 #   apply    : plan 성공 후 GitHub Environment "production" 의 승인자가 승인해야 실행
+#   destroy  : apply 성공 후 GitHub Environment "destroy" 의 승인자가 승인하면 전체 삭제
 #
 #   필요한 설정 (Settings → Secrets and variables → Actions → Variables)
 #     AWS_ROLE_ARN     : GitHub OIDC 로 assume 할 배포 역할 ARN
@@ -10,7 +11,7 @@
 #     AWS_REGION       : 배포 리전 (비우면 ap-northeast-2)
 #     ENVIRONMENT      : 환경 이름 (비우면 prod)
 #     RESOURCE_PREFIX  : 리소스 접두사 (비우면 hvpn)
-#   Settings → Environments → "production" 에 Required reviewers 지정
+#   Settings → Environments → "production", "destroy" 에 Required reviewers 지정
 # ---------------------------------------------------------------------------
 name: terraform
 
@@ -125,3 +126,33 @@ jobs:
 
       - name: apply
         run: terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- apply -no-color
+
+  # -------------------------------------------------------------------------
+  # destroy: apply 후 승인하면 전체 삭제 (Environment "destroy" 의 Required reviewers)
+  #   승인하지 않으면 대기 상태로 남는다 (최대 30일 후 자동 만료)
+  #   concurrency 그룹에 넣지 않는다: 승인 대기 동안 다음 plan / apply 가 막히지 않게.
+  #   동시 실행은 state 잠금(S3 lockfile)이 막는다
+  # -------------------------------------------------------------------------
+  destroy:
+    needs: apply
+    runs-on: ubuntu-latest
+    environment: destroy
+    permissions:
+      contents: read
+      id-token: write # OIDC
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+      RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: destroy
+        run: terragrunt run --all --working-dir terraform/aws -- destroy -no-color

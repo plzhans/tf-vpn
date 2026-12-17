@@ -6,7 +6,7 @@ dependency "vpc" {
   config_path = "../vpc"
 
   mock_outputs                            = { vpcs = { vpn = { id = "vpc-00000000" } } }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   skip_outputs                            = contains(["validate", "init"], get_terraform_command())
 }
 
