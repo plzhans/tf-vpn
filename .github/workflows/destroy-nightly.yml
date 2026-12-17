@@ -31,7 +31,7 @@ jobs:
       id-token: write # OIDC (main 브랜치 토큰)
     env:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:

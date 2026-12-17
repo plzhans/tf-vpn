@@ -19,7 +19,7 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 터미널(또는 AWS CloudShell)에서 한다. 리전은 배포할 리전으로 바꾼다.
 
 ```bash
-aws login --region ap-northeast-2
+aws login --region ap-south-1
 ```
 
 ```bash
@@ -156,7 +156,7 @@ aws configure sso --profile tf-vpn
 | 질문 | 입력 |
 |---|---|
 | 계정 / 역할 | 내 계정, `AdministratorAccess` (하나면 자동 선택) |
-| Default client Region | `ap-northeast-2` |
+| Default client Region | `ap-south-1` |
 | CLI default output format | Enter |
 | Profile name | Enter (`tf-vpn`) |
 

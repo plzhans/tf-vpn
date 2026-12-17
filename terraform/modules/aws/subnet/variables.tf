@@ -4,7 +4,7 @@ variable "subnets" {
     name                    = string # Name 태그
     vpc_id                  = string
     cidr                    = string
-    az                      = string                # 가용 영역 (예: ap-northeast-2a)
+    az                      = string                # 가용 영역 (예: ap-south-1a)
     map_public_ip_on_launch = optional(bool, false) # 인스턴스 생성 시 퍼블릭 IP 자동 할당
     tags                    = optional(map(string), {})
   }))

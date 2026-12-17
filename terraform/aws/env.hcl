@@ -27,9 +27,9 @@ locals {
   # 루트 .env 의 AWS_ACCOUNT_ID 에서 읽는다 (없으면 에러)
   aws_account_id = get_env("AWS_ACCOUNT_ID")
 
-  # 기본 리전 (state 버킷, IAM). 루트 .env 의 AWS_REGION (없으면 ap-northeast-2)
+  # 기본 리전 (state 버킷, WireGuard 키). 루트 .env 의 AWS_REGION (없으면 ap-south-1 인도 뭄바이)
   # com.hcl 의 aws_region_codes 에 있어야 한다
-  aws_region = coalesce(get_env("AWS_REGION", ""), "ap-northeast-2")
+  aws_region = coalesce(get_env("AWS_REGION", ""), "ap-south-1")
 
   # VPN 노드를 만들 리전 (리전 → 설정). 리전마다 대역을 고정해 두면 리전끼리 겹치지 않는다
   #   블록이 있으면 그 리전에 노드를 만들고, 블록을 지우면 다음 apply 에서 그 리전의 노드를 지운다

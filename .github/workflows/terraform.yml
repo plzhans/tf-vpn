@@ -10,7 +10,7 @@
 #   필요한 설정 (Settings → Secrets and variables → Actions → Variables)
 #     AWS_ROLE_ARN     : GitHub OIDC 로 assume 할 배포 역할 ARN
 #     AWS_ACCOUNT_ID   : 배포 계정 (env.hcl)
-#     AWS_REGION       : 기본 리전. state 버킷, IAM (비우면 ap-northeast-2)
+#     AWS_REGION       : 기본 리전. state 버킷, WireGuard 키 (비우면 ap-south-1)
 #     ENVIRONMENT      : 환경 이름 (비우면 prod)
 #     RESOURCE_PREFIX  : 리소스 접두사 (비우면 hvpn)
 #   Settings → Environments → "production", "destroy" 에 Required reviewers 지정
@@ -63,7 +63,7 @@ jobs:
       id-token: write # OIDC
     env:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:
@@ -114,7 +114,7 @@ jobs:
       id-token: write # OIDC
     env:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:
@@ -145,7 +145,7 @@ jobs:
       id-token: write # OIDC
     env:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:

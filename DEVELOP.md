@@ -67,7 +67,7 @@ vpc → subnet → igw → rtb(0.0.0.0/0 → igw) → sg(WireGuard UDP) → ec2(
 | 변수 | 기본값 | 설명 |
 |---|---|---|
 | `AWS_ACCOUNT_ID` | (필수) | 배포 계정. provider `allowed_account_ids`, state 버킷 이름 |
-| `AWS_REGION` | `ap-northeast-2` | 기본 리전. state 버킷, 기본 provider, WireGuard 키(Parameter Store). [com.hcl](terraform/com.hcl) `aws_region_codes` 에 있어야 함 |
+| `AWS_REGION` | `ap-south-1` | 기본 리전. state 버킷, 기본 provider, WireGuard 키(Parameter Store). [com.hcl](terraform/com.hcl) `aws_region_codes` 에 있어야 함 |
 | `ENVIRONMENT` | `prod` | `Environment` 태그 |
 | `RESOURCE_PREFIX` | `hvpn` | 리소스 이름 접두사 |
 
