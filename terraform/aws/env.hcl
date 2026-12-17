@@ -12,6 +12,9 @@
 #   - 리전 → 리전 코드 표는 com.hcl 의 aws_region_codes
 # ---------------------------------------------------------
 locals {
+  # 공통 상수 (com.hcl). env.hcl → com.hcl 한쪽으로만 읽는다
+  com = read_terragrunt_config(find_in_parent_folders("com.hcl")).locals
+
   project = "vpn"
   # 루트 .env 의 ENVIRONMENT 에서 읽는다 (없거나 비어 있으면 prod)
   env = coalesce(get_env("ENVIRONMENT", ""), "prod")
@@ -64,9 +67,7 @@ locals {
     client_dns = null  # 클라이언트 DNS. null = 노드 VPC 의 AWS DNS (VPC 대역 .2, 무료, AWS 밖으로 안 나감)
   }
 
-  # ---- 이하 com.hcl 의 공통 상수로 계산 (env.hcl → com.hcl 한쪽으로만 읽는다) ----
-  com = read_terragrunt_config(find_in_parent_folders("com.hcl")).locals
-
+  # ---- 이하 com.hcl 의 공통 상수로 계산 ----
   # 기본 리전 코드 / VPN 리전 코드. com.hcl 의 aws_region_codes 에 없는 리전이면 여기서 에러
   aws_region_code = local.com.aws_region_codes[local.aws_region]
   # VPN 노드를 만들 리전 (vpn_regions 표) / provider 를 만들 리전 (com.hcl 의 모든 리전)
