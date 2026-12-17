@@ -83,6 +83,13 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 - EIP 는 별도 유닛이라 인스턴스를 다시 만들어도 Endpoint 는 바뀌지 않는다.
 - 인스턴스 접속은 SSH 없이 SSM (instance profile 에 SSM 권한).
 
+## 주의
+
+- 저장소가 public 이면 Actions 로그와 `plan.log` 를 누구나 볼 수 있다. VPN 키는 서버 안에서만 만들어져 로그에 나오지 않지만, 계정 ID 와 리소스 구성은 보인다.
+- 리전 / 이름은 Repository Variables (`AWS_REGION`, `RESOURCE_PREFIX`, `ENVIRONMENT`) 로 바꾼다. `RESOURCE_PREFIX` 를 바꾸면 README 6단계의 인스턴스 이름(`hvpn-ec2-wireguard`)도 바뀐다.
+- README 6단계는 `aws ssm send-command` 로 conf 를 읽는다. 출력은 SSM 명령 기록(Run Command)에 남는다.
+- 받은 `client1.conf` 는 `.gitignore` (`*.conf`) 로 커밋되지 않는다.
+
 ## CI (GitHub Actions)
 
 [.github/workflows/terraform.yml](.github/workflows/terraform.yml)
