@@ -34,24 +34,20 @@ brew install qrencode
 
 ## AWS 로그인
 
-값 4개를 IAM Identity Center 에서 확인해 바꾼다.
-
 ```bash
-SSO_START_URL=https://xxxxxxxx.awsapps.com/start
-SSO_REGION=ap-northeast-2
-AWS_ACCOUNT_ID=123456789012
-SSO_ROLE_NAME=AdministratorAccess
+aws configure sso --profile tf-vpn
 ```
 
-```bash
-aws configure set sso_start_url "$SSO_START_URL" --sso-session tf-vpn
-aws configure set sso_region "$SSO_REGION" --sso-session tf-vpn
-aws configure set sso_registration_scopes sso:account:access --sso-session tf-vpn
-aws configure set sso_session tf-vpn --profile tf-vpn
-aws configure set sso_account_id "$AWS_ACCOUNT_ID" --profile tf-vpn
-aws configure set sso_role_name "$SSO_ROLE_NAME" --profile tf-vpn
-aws configure set region ap-northeast-2 --profile tf-vpn
-```
+질문에는 아래처럼 답하고 나머지는 Enter. 브라우저가 열리면 로그인 후 허용한다.
+
+| 질문 | 입력 |
+|---|---|
+| SSO session name | `tf-vpn` |
+| SSO start URL | IAM Identity Center 의 AWS access portal URL |
+| SSO region | IAM Identity Center 를 켠 리전 (예: `ap-northeast-2`) |
+| 계정 / 역할 | 배포할 계정, `AdministratorAccess` 선택 |
+
+다음부터는 로그인만 한다.
 
 ```bash
 aws sso login --profile tf-vpn
