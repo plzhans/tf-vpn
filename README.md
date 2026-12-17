@@ -16,7 +16,7 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-터미널(또는 AWS CloudShell)에서 한다. 리전은 배포할 리전으로 바꾼다.
+터미널(또는 AWS CloudShell)에서 한다. 리전은 기본값인 인도 뭄바이(`ap-south-1`)다.
 
 ```bash
 aws login --region ap-south-1
@@ -64,7 +64,7 @@ gh api -X PUT "repos/$GITHUB_REPO/environments/destroy" -F 'reviewers[][type]=Us
 기기마다 한 번. 키 쌍은 기기에서 만들고, 공개키만 등록한다. 배포 전후 언제든 되고, 실행 중인 노드는 5분 안에 반영한다.
 
 1. WireGuard 앱 → 터널 추가 → **직접 만들기** → 키 쌍 생성 → 공개키 복사
-2. 기본 리전(`AWS_REGION`)의 AWS CloudShell 에서 등록한다. `phone` 은 기기 이름, `host` 는 기기마다 다른 번호(2~254)
+2. 인도 뭄바이(`ap-south-1`) 리전의 AWS CloudShell 에서 등록한다. `phone` 은 기기 이름, `host` 는 기기마다 다른 번호(2~254)
 
 ```bash
 aws ssm put-parameter --name /hvpn/prod/wireguard/clients/phone --type String --value '{"public_key":"복사한 공개키","host":10}'
@@ -78,21 +78,21 @@ aws ssm delete-parameter --name /hvpn/prod/wireguard/clients/phone
 
 ### 5. 배포
 
-VPN 리전은 기본이 인도 뭄바이(`ap-south-1`)다. 바꾸려면 [terraform/aws/env.hcl](terraform/aws/env.hcl) 의 `vpn_regions` 를 고쳐 `main` 에 커밋한다 (도쿄 예시가 주석으로 있다).
+기본 리전과 VPN 리전 모두 인도 뭄바이(`ap-south-1`)다. VPN 리전을 바꾸거나 늘리려면 [terraform/aws/env.hcl](terraform/aws/env.hcl) 의 `vpn_regions` 를 고쳐 `main` 에 커밋한다 (도쿄 예시가 주석으로 있다).
 
 1. **Actions → terraform → Run workflow** (`main`)
 2. `apply` 가 승인 대기로 멈추면 **Review deployments → Approve and deploy**
 
 ### 6. 클라이언트 설정
 
-배포가 끝나고 1~2분 뒤, 기본 리전의 AWS CloudShell 에서 서버 공개키(모든 리전 공용)와 IP 를 확인한다. `ap-south-1` 은 VPN 리전으로 바꾼다.
+배포가 끝나고 1~2분 뒤, 인도 뭄바이(`ap-south-1`) 리전의 AWS CloudShell 에서 서버 공개키와 IP 를 확인한다.
 
 ```bash
 aws ssm get-parameter --name /hvpn/prod/wireguard/server/public-key --query Parameter.Value --output text
 aws ec2 describe-addresses --region ap-south-1 --filters Name=tag:Name,Values=hvpn-eip-wireguard --query 'Addresses[0].PublicIp' --output text
 ```
 
-4단계에서 만든 앱의 터널에 채운다 (기본 리전 설정 기준).
+4단계에서 만든 앱의 터널에 채운다 (기본 설정 기준).
 
 | 항목 | 값 |
 |---|---|
@@ -148,7 +148,7 @@ aws configure sso --profile tf-vpn
 |---|---|
 | SSO session name | `tf-vpn` |
 | SSO start URL | 위 5번의 AWS access portal URL |
-| SSO region | IAM Identity Center 를 켠 리전 (예: `ap-northeast-2`) |
+| SSO region | IAM Identity Center 를 켠 리전 (예: `ap-south-1`) |
 | SSO registration scopes | Enter |
 
 브라우저가 열리면 로그인 후 **Allow**. 터미널로 돌아와서:
@@ -198,7 +198,7 @@ make destroy
 
 ### 7. 클라이언트 설정
 
-[사용 방법 4단계](#4-클라이언트-등록), [6단계](#6-클라이언트-설정)의 명령을 내 터미널에서 실행한다 (기본 리전 프로필). `make output` 에도 리전별 Endpoint, DNS, 서버 공개키 파라미터가 나온다.
+[사용 방법 4단계](#4-클라이언트-등록), [6단계](#6-클라이언트-설정)의 명령을 내 터미널에서 실행한다 (`ap-south-1` 프로필). `make output` 에도 리전별 Endpoint, DNS, 서버 공개키 파라미터가 나온다.
 
 ### 테스트 환경
 
