@@ -30,6 +30,8 @@ GitHub Actions 용 Identity provider 를 만든다.
 aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
 ```
 
+`EntityAlreadyExists` 가 나오면 이미 있는 것이니 넘어간다.
+
 배포 역할을 만든다. 출력되는 ARN 을 복사해 둔다.
 
 ```bash
