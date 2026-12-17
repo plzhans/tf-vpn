@@ -16,15 +16,27 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-GitHub Actions 가 쓸 배포 역할을 만든다. AWS 콘솔 위쪽의 **CloudShell** 아이콘을 눌러 열고 실행한다.
+GitHub Actions 가 비밀키 없이 내 AWS 계정에 들어올 수 있게 한다. 스크립트가 만드는 것:
+
+| 리소스 | 이름 | 역할 |
+|---|---|---|
+| IAM OIDC provider | `token.actions.githubusercontent.com` | GitHub Actions 가 발급한 토큰을 AWS 가 믿게 한다 |
+| IAM 역할 | `github-actions-tf-vpn` | Actions 가 배포할 때 쓰는 역할 (권한 `AdministratorAccess`) |
+
+역할은 내 저장소의 아래 두 경우에만 쓸 수 있다. 다른 저장소, 다른 브랜치, Pull Request 에서는 쓸 수 없다.
+
+- `main` 브랜치 (plan)
+- Environment `production` (apply, 승인 후)
+
+AWS 콘솔 위쪽의 **CloudShell** 아이콘을 눌러 열고 실행한다. 아래는 `plzhans/tf-vpn` 기준 예시다. `plzhans` 를 내 GitHub 아이디로 바꾼다.
 
 ```bash
-git clone https://github.com/<내 GitHub 아이디>/tf-vpn.git
+git clone https://github.com/plzhans/tf-vpn.git
 cd tf-vpn
-./scripts/bootstrap-github-oidc.sh
+GITHUB_REPO=plzhans/tf-vpn ./scripts/bootstrap-github-oidc.sh
 ```
 
-끝나면 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 값이 출력된다.
+끝나면 `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID` 값이 출력된다. 여러 번 실행해도 된다.
 
 ### 3. GitHub 설정
 
