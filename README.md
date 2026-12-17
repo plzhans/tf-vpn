@@ -32,16 +32,16 @@ cd tf-vpn
 
 ### 3. GitHub 설정
 
-웹 화면 또는 `gh` 명령 중 하나로 한다. 값은 2단계에서 출력된 것을 쓴다.
+방법이 2가지다. **A 또는 B 중 하나만 한다.** 값은 2단계에서 출력된 것을 쓴다.
 
-**웹 화면**
+#### 방법 A: 웹 화면
 
 fork 한 저장소 **Settings** 에서:
 
 1. **Secrets and variables → Actions → Variables** → `AWS_ROLE_ARN`, `AWS_ACCOUNT_ID`, `AWS_REGION` 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
 
-**gh 명령**
+#### 방법 B: gh 명령 (A 대신)
 
 `gh auth login` 이 되어 있어야 한다. 아래는 `plzhans/tf-vpn` 기준 예시다.
 
