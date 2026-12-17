@@ -103,7 +103,7 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 
 ### OIDC
 
-CI 는 GitHub OIDC 토큰으로 배포 역할을 assume 한다 (장기 액세스 키 없음). Identity provider 와 역할은 [scripts/init-aws.sh](scripts/init-aws.sh) 로 사람이 한 번 만든다 (멱등: 있으면 건너뛰고, 역할 신뢰 정책은 덮어씀).
+CI 는 GitHub OIDC 토큰으로 배포 역할을 assume 한다 (장기 액세스 키 없음). Identity provider 와 역할은 [scripts/setup-aws-github-oidc.sh](scripts/setup-aws-github-oidc.sh) 로 사람이 한 번 만든다 (멱등: 있으면 건너뛰고, 역할 신뢰 정책은 덮어씀).
 
 신뢰 정책은 아래 두 `sub` 만 허용한다 (다른 브랜치 / fork / PR 은 assume 불가):
 

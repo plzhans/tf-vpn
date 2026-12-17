@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# GitHub Actions 가 AWS 에 배포할 수 있게 초기 설정한다 (계정당 한 번)
+# GitHub Actions(CI) 가 AWS 에 배포할 수 있게 GitHub OIDC 를 등록한다 (계정당 한 번)
 #
 # 사용법:
 #   aws login --region <배포 리전>
-#   ./scripts/init-aws.sh <GitHub 저장소>
+#   ./scripts/setup-aws-github-oidc.sh <GitHub 저장소>
 #
 # 예:
-#   ./scripts/init-aws.sh plzhans/tf-vpn
+#   ./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn
 set -euo pipefail
 
-GITHUB_REPO="${1:?GitHub 저장소를 넣어주세요. 예: ./scripts/init-aws.sh plzhans/tf-vpn}"
+GITHUB_REPO="${1:?GitHub 저장소를 넣어주세요. 예: ./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn}"
 ROLE_NAME="github-actions-tf-vpn"
 OIDC_URL="token.actions.githubusercontent.com"
 

@@ -25,7 +25,7 @@ aws login --region ap-northeast-2
 ```bash
 git clone https://github.com/plzhans/tf-vpn.git
 cd tf-vpn
-./scripts/init-aws.sh plzhans/tf-vpn
+./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn
 ```
 
 마지막에 3단계에서 등록할 값이 출력된다. 여러 번 실행해도 된다.
