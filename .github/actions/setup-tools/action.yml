@@ -35,3 +35,20 @@ runs:
         echo "${{ github.workspace }}/.ci-bin" >> "$GITHUB_PATH"
         "${{ github.workspace }}/.ci-bin/terraform" -version
         "${{ github.workspace }}/.ci-bin/terragrunt" --version
+
+    # provider 캐시: 유닛마다 aws provider 를 따로 받지 않고 한 번 받아 공유한다
+    #   TG_PROVIDER_CACHE 는 terragrunt 가 로컬 캐시 서버를 띄워 run --all 병렬 init 에도 안전
+    #   lock 파일(provider 버전)이 바뀌면 키가 바뀐다
+    - name: Enable provider cache
+      shell: bash
+      run: |
+        echo "TG_PROVIDER_CACHE=1" >> "$GITHUB_ENV"
+        echo "TG_PROVIDER_CACHE_DIR=${{ runner.temp }}/tg-providers" >> "$GITHUB_ENV"
+
+    - name: Cache providers
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/tg-providers
+        key: tg-providers-${{ runner.os }}-${{ hashFiles('terraform/**/.terraform.lock.hcl') }}
+        restore-keys: |
+          tg-providers-${{ runner.os }}-
