@@ -3,20 +3,14 @@
 #
 # Usage:
 #   aws login --region <deploy region>
-#   ./scripts/setup-aws-github-oidc.sh [owner/repo]   (asks if omitted)
-#
-# Example:
-#   ./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn
+#   ./scripts/setup-aws-github-oidc.sh
 set -euo pipefail
 
 ROLE_NAME="github-actions-tf-vpn"
 OIDC_URL="token.actions.githubusercontent.com"
 
-# GitHub repository: argument, or ask
-GITHUB_REPO="${1:-}"
-if [ -z "${GITHUB_REPO}" ]; then
-  read -r -p "GitHub repository (owner/repo or URL): " GITHUB_REPO
-fi
+# GitHub repository: always ask
+read -r -p "GitHub repository (owner/repo or URL): " GITHUB_REPO
 
 # Accept any of these and turn them into owner/repo:
 #   owner/repo, /owner/repo
