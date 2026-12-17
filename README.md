@@ -1,6 +1,11 @@
 # tf-vpn
 
-내 AWS 계정에 WireGuard VPN 서버를 만든다. GitHub Actions 로 배포하거나([CI](#ci-로-배포)), 내 PC 에서 배포한다([로컬](#로컬에서-배포)). 구현 설명은 [DEVELOP.md](DEVELOP.md).
+내 AWS 계정에 WireGuard VPN 서버를 Terraform 으로 만든다.
+
+- **리전만 고르면 된다.** VPC, 네트워크, EC2, 고정 IP, WireGuard 설치까지 한 번에 만들고, 필요 없으면 통째로 지운다.
+- **접속할 사용자와 기기를 미리 정해둔다.** WireGuard 는 키 쌍(개인키 / 공개키)으로 인증한다. 사용자나 기기별로 키 쌍을 미리 만들어 두고 공개키만 등록하면, 서버를 새로 만들어도 같은 키로 바로 접속한다. 개인키는 내 기기에만 있고 서버나 저장소에 올라가지 않는다.
+
+배포는 GitHub Actions([CI](#ci-로-배포)) 또는 내 PC([로컬](#로컬에서-배포))에서 한다. 구현 설명은 [DEVELOP.md](DEVELOP.md).
 
 ## 설치
 
