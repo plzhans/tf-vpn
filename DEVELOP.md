@@ -106,8 +106,10 @@ state 버킷이 없으면 첫 실행 때 terragrunt 가 생성 여부를 묻는�
 - 배포된 것이 없을 때 destroy 가 실패하지 않도록 dependency `mock_outputs_allowed_terraform_commands` 에 `destroy` 포함.
 - `destroy` Environment 가 없으면 GitHub 가 보호 규칙 없이 자동 생성해 승인 없이 실행된다. 반드시 먼저 만든다.
 
-- plan / apply 는 `concurrency: terraform-deploy` 로 동시 실행을 막는다.
+- plan 은 동시 실행 제한 없음 (`-lock=false`). apply 는 `concurrency: terraform-deploy` (취소 없음) 로 한 번에 하나씩 순서대로 실행한다.
 - `--backend-bootstrap`: state 버킷이 없으면 첫 실행 때 만든다.
+- plan 파일(`-out`)은 apply 에 재사용하지 않는다. 의존 유닛이 아직 없으면 plan 에 mock 값이 들어가 그대로 apply 할 수 없기 때문 (state 를 유닛별로 나눈 구조의 한계). plan 은 열람용으로 `plan.log` 아티팩트(7일 보관)와 Job Summary 에 남기고, apply 는 `run --all apply` 가 의존 순서대로 실제 값으로 다시 계산한다.
+- mock(`mock_outputs`)은 `validate` / `plan` / `init` / `destroy` 에만 허용한다. 유닛 하나만 plan 해도 의존 유닛이 없으면 mock 으로 돌고, `apply` 에는 쓰이지 않는다.
 
 ### OIDC
 

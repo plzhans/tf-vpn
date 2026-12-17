@@ -2,7 +2,9 @@
 # Terraform (Terragrunt) CI
 #   validate : 모든 브랜치 push 마다. 인프라 접속 없음 (fmt + init -backend=false + validate)
 #   plan     : main push. AWS 접속 (OIDC) 해서 변경 내용 확인 → plan.log 아티팩트 + Job Summary
+#              동시 실행 제한 없음 (읽기 전용, -lock=false)
 #   apply    : plan 성공 후 GitHub Environment "production" 의 승인자가 승인해야 실행
+#              실행 중인 apply 는 취소하지 않고, 다음 apply 는 끝날 때까지 기다린다 (순차 실행)
 #   destroy  : apply 성공 후 GitHub Environment "destroy" 의 승인자가 승인하면 전체 삭제
 #
 #   필요한 설정 (Settings → Secrets and variables → Actions → Variables)
@@ -55,10 +57,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
-    # plan / apply 동시 실행 방지 (state 잠금 충돌)
-    concurrency:
-      group: terraform-deploy
-      cancel-in-progress: false
+    # plan 은 동시 실행 제한 없이 바로 돈다. 읽기만 하므로 -lock=false (apply 중에도 잠금 대기 없이)
     permissions:
       contents: read
       id-token: write # OIDC
@@ -80,7 +79,7 @@ jobs:
         run: |
           set -o pipefail
           # --backend-bootstrap: state 버킷이 없으면 먼저 만든다 (첫 실행)
-          terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- plan -no-color 2>&1 | tee plan.log
+          terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- plan -lock=false -no-color 2>&1 | tee plan.log
 
       - name: summary
         if: always()
