@@ -29,11 +29,35 @@ brew install awscli gh
 
 ## 3. 로그인
 
-AWS SSO 프로필을 만든다 (처음 한 번). SSO start URL, 리전, 계정, 권한 세트(`AdministratorAccess`)를 차례로 고른다.
+AWS SSO 프로필을 만든다 (처음 한 번). 세션 이름과 프로필 이름은 둘 다 `tf-vpn` 이다.
+
+아래 값을 내 것으로 바꾼다. 모두 AWS 콘솔 **IAM Identity Center** 에 있다.
+
+| 변수 | 값 | 찾는 곳 |
+|---|---|---|
+| `SSO_START_URL` | `https://<id>.awsapps.com/start` | 대시보드 → AWS access portal URL |
+| `SSO_REGION` | IAM Identity Center 를 켠 리전 | 콘솔 오른쪽 위 리전 |
+| `AWS_ACCOUNT_ID` | 12자리 계정 번호 | AWS accounts |
+| `SSO_ROLE_NAME` | 권한 세트 이름 | Permission sets (예: `AdministratorAccess`) |
 
 ```bash
-aws configure sso --profile tf-vpn
+SSO_START_URL=https://xxxxxxxx.awsapps.com/start
+SSO_REGION=ap-northeast-2
+AWS_ACCOUNT_ID=123456789012
+SSO_ROLE_NAME=AdministratorAccess
 ```
+
+```bash
+aws configure set sso_start_url "$SSO_START_URL" --sso-session tf-vpn
+aws configure set sso_region "$SSO_REGION" --sso-session tf-vpn
+aws configure set sso_registration_scopes sso:account:access --sso-session tf-vpn
+aws configure set sso_session tf-vpn --profile tf-vpn
+aws configure set sso_account_id "$AWS_ACCOUNT_ID" --profile tf-vpn
+aws configure set sso_role_name "$SSO_ROLE_NAME" --profile tf-vpn
+aws configure set region ap-northeast-2 --profile tf-vpn
+```
+
+`aws configure sso --profile tf-vpn` 으로 질문에 답하며 만들어도 된다 (`SSO session name` 에 `tf-vpn` 입력).
 
 로그인하고, 배포할 계정이 맞는지 확인한다.
 
