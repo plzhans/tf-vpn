@@ -13,7 +13,7 @@ runs:
 
     - name: Cache binaries
       id: cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ github.workspace }}/.ci-bin
         key: tf-tg-bin-${{ runner.os }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}
@@ -46,7 +46,7 @@ runs:
         echo "TG_PROVIDER_CACHE_DIR=${{ runner.temp }}/tg-providers" >> "$GITHUB_ENV"
 
     - name: Cache providers
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/tg-providers
         key: tg-providers-${{ runner.os }}-${{ hashFiles('terraform/**/.terraform.lock.hcl') }}

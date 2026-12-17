@@ -40,7 +40,7 @@ jobs:
       # env.hcl 이 필수로 읽는 값. 접속하지 않으므로 더미
       AWS_ACCOUNT_ID: "000000000000"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-tools
 
       - name: fmt
@@ -67,10 +67,10 @@ jobs:
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-tools
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -91,7 +91,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: plan-log
@@ -118,10 +118,10 @@ jobs:
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-tools
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -149,10 +149,10 @@ jobs:
       ENVIRONMENT: ${{ vars.ENVIRONMENT }}
       RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-tools
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
