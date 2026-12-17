@@ -3,21 +3,36 @@
 #
 # Usage:
 #   aws login --region <deploy region>
-#   ./scripts/setup-aws-github-oidc.sh <owner/repo>
+#   ./scripts/setup-aws-github-oidc.sh [owner/repo]   (asks if omitted)
 #
 # Example:
 #   ./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn
 set -euo pipefail
 
-GITHUB_REPO="${1:?GitHub repository is required. Example: ./scripts/setup-aws-github-oidc.sh plzhans/tf-vpn}"
 ROLE_NAME="github-actions-tf-vpn"
 OIDC_URL="token.actions.githubusercontent.com"
 
+# GitHub repository: argument, or ask
+GITHUB_REPO="${1:-}"
+if [ -z "${GITHUB_REPO}" ]; then
+  read -r -p "GitHub repository (owner/repo): " GITHUB_REPO
+fi
+if [[ ! "${GITHUB_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "Invalid repository: '${GITHUB_REPO}' (expected owner/repo)" >&2
+  exit 1
+fi
+
+# AWS account: the one you are logged in to
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 OIDC_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/${OIDC_URL}"
 
 echo "AWS account : ${AWS_ACCOUNT_ID}"
 echo "Repository  : ${GITHUB_REPO}"
+read -r -p "Continue? [y/N]: " ANSWER
+if [[ ! "${ANSWER}" =~ ^[Yy]$ ]]; then
+  echo "Aborted"
+  exit 1
+fi
 echo
 
 # 1. Identity provider (lets AWS trust GitHub Actions tokens)
