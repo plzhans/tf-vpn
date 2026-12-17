@@ -1,0 +1,127 @@
+# ---------------------------------------------------------------------------
+# Terraform (Terragrunt) CI
+#   validate : 모든 브랜치 push 마다. 인프라 접속 없음 (fmt + init -backend=false + validate)
+#   plan     : main push. AWS 접속 (OIDC) 해서 변경 내용 확인 → plan.log 아티팩트 + Job Summary
+#   apply    : plan 성공 후 GitHub Environment "production" 의 승인자가 승인해야 실행
+#
+#   필요한 설정 (Settings → Secrets and variables → Actions → Variables)
+#     AWS_ROLE_ARN     : GitHub OIDC 로 assume 할 배포 역할 ARN
+#     AWS_ACCOUNT_ID   : 배포 계정 (env.hcl)
+#     AWS_REGION       : 배포 리전 (비우면 ap-northeast-2)
+#     ENVIRONMENT      : 환경 이름 (비우면 prod)
+#     RESOURCE_PREFIX  : 리소스 접두사 (비우면 hvpn)
+#   Settings → Environments → "production" 에 Required reviewers 지정
+# ---------------------------------------------------------------------------
+name: terraform
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TG_NON_INTERACTIVE: "true"
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  # -------------------------------------------------------------------------
+  # validate: 인프라 사용 안 함
+  # -------------------------------------------------------------------------
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      # env.hcl 이 필수로 읽는 값. 접속하지 않으므로 더미
+      AWS_ACCOUNT_ID: "000000000000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tools
+
+      - name: fmt
+        run: make fmt
+
+      - name: validate
+        run: make validate
+
+  # -------------------------------------------------------------------------
+  # plan: 인프라 사용 (main)
+  # -------------------------------------------------------------------------
+  plan:
+    if: github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    # plan / apply 동시 실행 방지 (state 잠금 충돌)
+    concurrency:
+      group: terraform-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+      RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: plan
+        run: |
+          set -o pipefail
+          # --backend-bootstrap: state 버킷이 없으면 먼저 만든다 (첫 실행)
+          terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- plan -no-color 2>&1 | tee plan.log
+
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "## terraform plan"
+            echo '```'
+            grep -E 'Plan:|No changes\.|Error' plan.log || echo "(plan.log 아티팩트 확인)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plan-log
+          path: plan.log
+          retention-days: 7
+
+  # -------------------------------------------------------------------------
+  # apply: 승인 후 실행 (Environment "production" 의 Required reviewers)
+  # -------------------------------------------------------------------------
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: terraform-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+      RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: apply
+        run: terragrunt run --all --backend-bootstrap --working-dir terraform/aws -- apply -no-color

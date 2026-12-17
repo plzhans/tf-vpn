@@ -1,0 +1,37 @@
+name: Setup terraform / terragrunt
+description: .terraform-version / .terragrunt-version 기준으로 바이너리 설치 (버전 파일이 바뀌면 캐시 갱신)
+
+runs:
+  using: composite
+  steps:
+    - name: Read versions
+      id: ver
+      shell: bash
+      run: |
+        echo "tf=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+        echo "tg=$(cat .terragrunt-version)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache binaries
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.workspace }}/.ci-bin
+        key: tf-tg-bin-${{ runner.os }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}
+
+    - name: Install
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p .ci-bin
+        curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${{ steps.ver.outputs.tf }}/terraform_${{ steps.ver.outputs.tf }}_linux_amd64.zip"
+        unzip -o -q /tmp/tf.zip terraform -d .ci-bin
+        curl -fsSL -o .ci-bin/terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${{ steps.ver.outputs.tg }}/terragrunt_linux_amd64"
+        chmod +x .ci-bin/terragrunt
+
+    - name: Add to PATH
+      shell: bash
+      run: |
+        echo "${{ github.workspace }}/.ci-bin" >> "$GITHUB_PATH"
+        "${{ github.workspace }}/.ci-bin/terraform" -version
+        "${{ github.workspace }}/.ci-bin/terragrunt" --version
