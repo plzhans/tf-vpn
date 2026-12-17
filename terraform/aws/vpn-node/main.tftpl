@@ -1,0 +1,11 @@
+# vpn-node 유닛: VPN 리전마다 렌더링된다 (env.hcl 의 generate "main" → main.tf)
+#   region = 리전 (예: ap-south-1), vpn_region_code = 리전 코드 (예: aps1, com.hcl 의 aws_region_codes)
+#   리전마다 노드 하나 (key = wireguard)
+module "vpn_node_${vpn_region_code}" {
+  source    = "../../modules/aws/vpn-node"
+  providers = { aws = aws.${vpn_region_code} }
+
+  nodes = {
+    wireguard = var.nodes["${region}"]
+  }
+}

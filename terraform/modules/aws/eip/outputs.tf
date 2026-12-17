@@ -1,9 +1,8 @@
-output "allocation_id" {
-  description = "EIP allocation ID"
-  value       = aws_eip.this.allocation_id
-}
-
-output "public_ip" {
-  description = "EIP 퍼블릭 IP"
-  value       = aws_eip.this.public_ip
+output "eips" {
+  description = "key → { allocation_id, public_ip, instance_id }"
+  value = { for k, v in aws_eip.this : k => {
+    allocation_id = v.allocation_id
+    public_ip     = v.public_ip
+    instance_id   = v.instance
+  } }
 }

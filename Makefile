@@ -10,7 +10,11 @@ CLOUD   ?= aws
 TF_DIR  := terraform
 ENV_DIR := $(TF_DIR)/$(CLOUD)
 
-.PHONY: fmt fmt-fix validate plan apply destroy output
+.PHONY: hooks fmt fmt-fix validate plan apply destroy output
+
+# 커밋 전 fmt 검사 훅 켜기 (clone 마다 한 번)
+hooks:
+	git config core.hooksPath .githooks
 
 fmt:
 	terraform fmt -check -diff -recursive $(TF_DIR)
@@ -34,4 +38,4 @@ destroy:
 	terragrunt run --all --working-dir $(ENV_DIR) -- destroy
 
 output:
-	terragrunt output --working-dir $(ENV_DIR)/ec2
+	terragrunt output --working-dir $(ENV_DIR)/vpn-node

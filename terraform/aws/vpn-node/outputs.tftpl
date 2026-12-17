@@ -1,0 +1,9 @@
+# vpn-node 유닛 output: 리전별 노드를 map 으로 묶는다 (env.hcl 의 generate "region_outputs" → outputs.tf)
+output "nodes" {
+  description = "VPN 노드 (리전 → 노드 key → vpc_id, instance_id, public_ip, endpoint ...)"
+  value = {
+%{ for region, vpn_region_code in vpn_regions ~}
+    "${region}" = module.vpn_node_${vpn_region_code}.nodes
+%{ endfor ~}
+  }
+}

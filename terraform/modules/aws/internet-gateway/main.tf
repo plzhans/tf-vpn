@@ -1,5 +1,7 @@
 resource "aws_internet_gateway" "this" {
-  vpc_id = var.vpc_id
+  for_each = var.internet_gateways
 
-  tags = merge(var.tags, { Name = var.name })
+  vpc_id = each.value.vpc_id
+
+  tags = merge(var.tags, each.value.tags, { Name = each.value.name })
 }

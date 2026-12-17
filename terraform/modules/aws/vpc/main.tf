@@ -1,16 +1,18 @@
 resource "aws_vpc" "this" {
-  cidr_block           = var.cidr
-  enable_dns_support   = var.enable_dns_support
-  enable_dns_hostnames = var.enable_dns_hostnames
+  for_each = var.vpcs
 
-  tags = merge(var.tags, { Name = var.name })
+  cidr_block           = each.value.cidr
+  enable_dns_support   = each.value.enable_dns_support
+  enable_dns_hostnames = each.value.enable_dns_hostnames
+
+  tags = merge(var.tags, each.value.tags, { Name = each.value.name })
 }
 
 # VPC 기본 SG 는 규칙을 모두 비워 사용하지 못하게 한다
 resource "aws_default_security_group" "this" {
-  count = var.manage_default_security_group ? 1 : 0
+  for_each = { for k, v in var.vpcs : k => v if v.manage_default_security_group }
 
-  vpc_id = aws_vpc.this.id
+  vpc_id = aws_vpc.this[each.key].id
 
-  tags = merge(var.tags, { Name = "${var.name}-default-sg-unused" })
+  tags = merge(var.tags, each.value.tags, { Name = "${each.value.name}-default-sg-unused" })
 }

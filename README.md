@@ -59,31 +59,61 @@ gh api -X PUT "repos/$GITHUB_REPO/environments/production" -F 'reviewers[][type]
 gh api -X PUT "repos/$GITHUB_REPO/environments/destroy" -F 'reviewers[][type]=User' -F "reviewers[][id]=$(gh api user --jq .id)"
 ```
 
-### 4. 배포
+### 4. 클라이언트 등록
+
+기기마다 한 번. 키 쌍은 기기에서 만들고, 공개키만 등록한다. 배포 전후 언제든 되고, 실행 중인 노드는 5분 안에 반영한다.
+
+1. WireGuard 앱 → 터널 추가 → **직접 만들기** → 키 쌍 생성 → 공개키 복사
+2. 기본 리전(`AWS_REGION`)의 AWS CloudShell 에서 등록한다. `phone` 은 기기 이름, `host` 는 기기마다 다른 번호(2~254)
+
+```bash
+aws ssm put-parameter --name /hvpn/prod/wireguard/clients/phone --type String --value '{"public_key":"복사한 공개키","host":10}'
+```
+
+기기를 빼려면:
+
+```bash
+aws ssm delete-parameter --name /hvpn/prod/wireguard/clients/phone
+```
+
+### 5. 배포
+
+VPN 리전은 기본이 인도 뭄바이(`ap-south-1`)다. 바꾸려면 [terraform/aws/env.hcl](terraform/aws/env.hcl) 의 `vpn_regions` 를 고쳐 `main` 에 커밋한다 (도쿄 예시가 주석으로 있다).
 
 1. **Actions → terraform → Run workflow** (`main`)
 2. `apply` 가 승인 대기로 멈추면 **Review deployments → Approve and deploy**
 
-### 5. VPN 설정 받기
+### 6. 클라이언트 설정
 
-배포가 끝나고 1~2분 뒤, 배포 리전의 AWS CloudShell 에서 실행한다.
+배포가 끝나고 1~2분 뒤, 기본 리전의 AWS CloudShell 에서 서버 공개키(모든 리전 공용)와 IP 를 확인한다. `ap-south-1` 은 VPN 리전으로 바꾼다.
 
 ```bash
-ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=hvpn-ec2-wireguard Name=instance-state-name,Values=running --query 'Reservations[0].Instances[0].InstanceId' --output text)
-CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters 'commands=["cat /etc/wireguard/clients/client1.conf"]' --query Command.CommandId --output text)
-sleep 5
-aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query StandardOutputContent --output text | tee client1.conf
+aws ssm get-parameter --name /hvpn/prod/wireguard/server/public-key --query Parameter.Value --output text
+aws ec2 describe-addresses --region ap-south-1 --filters Name=tag:Name,Values=hvpn-eip-wireguard --query 'Addresses[0].PublicIp' --output text
 ```
 
-출력된 내용을 WireGuard 앱에 붙여넣거나 `client1.conf` 파일로 가져온다.
+4단계에서 만든 앱의 터널에 채운다 (기본 리전 설정 기준).
 
-### 6. 삭제
+| 항목 | 값 |
+|---|---|
+| 인터페이스 → 주소 | `10.8.0.<host>/32` (예: `10.8.0.10/32`) |
+| 인터페이스 → DNS | `10.10.0.2` |
+| 피어 → 공개키 | 첫 번째 명령의 출력 |
+| 피어 → 엔드포인트 | 두 번째 명령의 출력 `:51820` |
+| 피어 → 허용된 IP | `0.0.0.0/0` |
+| 피어 → Keepalive | `25` |
+
+서버 키는 다시 배포해도 유지된다. IP 는 삭제 후 다시 배포하면 바뀌므로 엔드포인트만 고친다.
+
+### 7. 삭제
 
 셋 중 아무거나:
 
 - 배포한 실행 화면에서 `destroy` 가 승인 대기 중이다. **Review deployments → destroy → Approve and deploy**
 - **Actions → destroy-nightly → Run workflow** (승인 없이 바로 삭제)
 - 아무것도 안 해도 매일 새벽 4시(KST)에 자동으로 삭제된다
+
+서버 키와 등록한 클라이언트(SSM Parameter Store `/hvpn/prod/wireguard/*`)는 지워지지 않고 다음 배포에 다시 쓰인다.
 
 ## 번외: 로컬에서 직접 실행
 
@@ -94,7 +124,7 @@ CI 대신 내 PC 에서 terragrunt 를 직접 실행한다. 개발이나 디버�
 terraform 은 `.terraform-version`, terragrunt 는 `.terragrunt-version` 버전을 쓴다.
 
 ```bash
-brew install awscli tfenv terragrunt qrencode
+brew install awscli tfenv terragrunt
 tfenv install
 ```
 
@@ -166,13 +196,9 @@ make apply
 make destroy
 ```
 
-### 7. VPN 설정 받기
+### 7. 클라이언트 설정
 
-[사용 방법 5단계](#5-vpn-설정-받기)의 명령을 내 터미널에서 실행한다. 휴대폰용 QR 도 띄울 수 있다.
-
-```bash
-qrencode -t ansiutf8 < client1.conf
-```
+[사용 방법 4단계](#4-클라이언트-등록), [6단계](#6-클라이언트-설정)의 명령을 내 터미널에서 실행한다 (기본 리전 프로필). `make output` 에도 리전별 Endpoint, DNS, 서버 공개키 파라미터가 나온다.
 
 ### 테스트 환경
 

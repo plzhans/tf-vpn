@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Block the commit if Terraform / Terragrunt files are not formatted.
+# Enable once per clone: make hooks
+set -euo pipefail
+
+# Only check when .tf / .hcl files are staged
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.(tf|hcl)$'; then
+  exit 0
+fi
+
+if ! make -s fmt >/dev/null 2>&1; then
+  echo "pre-commit: Terraform/Terragrunt files are not formatted."
+  echo "Run 'make fmt-fix', stage the changes, and commit again."
+  make -s fmt || true
+  exit 1
+fi

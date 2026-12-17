@@ -1,4 +1,4 @@
-output "id" {
-  description = "라우트 테이블 ID"
-  value       = aws_route_table.this.id
+output "route_tables" {
+  description = "key → { id }"
+  value       = { for k, v in aws_route_table.this : k => { id = v.id } }
 }

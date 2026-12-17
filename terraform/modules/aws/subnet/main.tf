@@ -1,8 +1,10 @@
 resource "aws_subnet" "this" {
-  vpc_id                  = var.vpc_id
-  cidr_block              = var.cidr
-  availability_zone       = var.az
-  map_public_ip_on_launch = var.map_public_ip_on_launch
+  for_each = var.subnets
 
-  tags = merge(var.tags, { Name = var.name })
+  vpc_id                  = each.value.vpc_id
+  cidr_block              = each.value.cidr
+  availability_zone       = each.value.az
+  map_public_ip_on_launch = each.value.map_public_ip_on_launch
+
+  tags = merge(var.tags, each.value.tags, { Name = each.value.name })
 }

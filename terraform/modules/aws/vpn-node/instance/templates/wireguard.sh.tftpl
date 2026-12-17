@@ -1,0 +1,216 @@
+#!/bin/bash
+# ---------------------------------------------------------
+# WireGuard 서버 부트스트랩 (Ubuntu 24.04)
+#   - 설치: ping(iputils-ping), nc(netcat-openbsd), dig(dnsutils), wireguard, aws-cli, CloudWatch Agent(켰을 때)
+#   - 로그: /var/log/user-data.log, /var/log/wg-sync.log
+#   - CloudWatch Agent (cloudwatch_agent.enabled 일 때만 설치)
+#       로그 → CloudWatch Logs ($CWAGENT_LOG_GROUP, 스트림 <인스턴스ID>/<파일>)
+#       지표 → CWAgent 네임스페이스 mem_used_percent, disk_used_percent(/)
+#   - Terraform 이 주입하는 값은 대문자 템플릿 변수로 받아 /etc/default/wg-node 에 한 번만 쓴다
+#     이후 스크립트와 wg-sync 는 그 환경변수($WG_PARAM_PATH 등) 만 쓴다
+#   - 키는 기본 리전($PARAM_REGION) 의 SSM Parameter Store. Terraform state / userdata 에 키가 없다
+#     $WG_PARAM_PATH = /<prefix>/<env>/wireguard (예: /hvpn/prod/wireguard)
+#       $WG_PARAM_PATH/server/private-key  SecureString  서버 개인키 (모든 리전 공용). UNSET 이면 노드가 만들어 채운다
+#       $WG_PARAM_PATH/server/public-key   String        서버 공개키 (노드가 개인키에 맞춰 갱신)
+#       $WG_PARAM_PATH/clients/<이름>       String        {"public_key":"...","host":10}
+#   - wg-sync: 부팅 때 + 5분마다. 서버 키 버전이 바뀌면 새 키로, 클라이언트 목록을 [Peer] 로 반영 (연결 유지)
+# ---------------------------------------------------------
+set -euxo pipefail
+exec > >(tee -a /var/log/user-data.log) 2>&1
+
+# ---- Terraform 주입 값 ----
+cat > /etc/default/wg-node <<ENV
+NODE_REGION="${NODE_REGION}"
+PARAM_REGION="${PARAM_REGION}"
+WG_PARAM_PATH="${WG_PARAM_PATH}"
+WG_PORT="${WG_PORT}"
+WG_TUNNEL_CIDR="${WG_TUNNEL_CIDR}"
+WG_SERVER_ADDRESS="${WG_SERVER_ADDRESS}"
+CWAGENT_LOG_GROUP="${CWAGENT_LOG_GROUP}"
+ENV
+. /etc/default/wg-node
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y --no-install-recommends \
+  iputils-ping \
+  netcat-openbsd \
+  dnsutils \
+  iptables \
+  python3 \
+  wireguard \
+  wireguard-tools
+
+# AWS CLI (Parameter Store)
+snap wait system seed.loaded
+snap install aws-cli --classic
+
+%{ if CWAGENT_ENABLED ~}
+# ---------------------------------------------------------
+# CloudWatch Agent (지표 + 로그)
+# ---------------------------------------------------------
+CWAGENT_DEB=/tmp/amazon-cloudwatch-agent.deb
+curl -fsSL -o $CWAGENT_DEB "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/$(dpkg --print-architecture)/latest/amazon-cloudwatch-agent.deb"
+dpkg -i -E $CWAGENT_DEB
+rm -f $CWAGENT_DEB
+
+# 로그 그룹 이름은 아래에서 sed 로 채운다 ($${aws:InstanceId} 는 agent 변수)
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CWAGENT_CONF'
+{
+  "agent": { "metrics_collection_interval": 60, "run_as_user": "root" },
+  "metrics": {
+    "namespace": "CWAgent",
+    "append_dimensions": { "InstanceId": "$${aws:InstanceId}" },
+    "metrics_collected": {
+      "mem": { "measurement": ["mem_used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "drop_device": true }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          { "file_path": "/var/log/user-data.log", "log_group_name": "__CWAGENT_LOG_GROUP__", "log_stream_name": "{instance_id}/user-data" },
+          { "file_path": "/var/log/wg-sync.log", "log_group_name": "__CWAGENT_LOG_GROUP__", "log_stream_name": "{instance_id}/wg-sync" }
+        ]
+      }
+    }
+  }
+}
+CWAGENT_CONF
+sed -i "s|__CWAGENT_LOG_GROUP__|$CWAGENT_LOG_GROUP|g" /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+%{ endif ~}
+
+# IP 포워딩
+cat > /etc/sysctl.d/99-wireguard.conf <<'SYSCTL'
+net.ipv4.ip_forward = 1
+SYSCTL
+sysctl --system
+
+# ---------------------------------------------------------
+# wg-sync: Parameter Store → /etc/wireguard/wg0.conf
+# ---------------------------------------------------------
+cat > /usr/local/sbin/wg-sync <<'SYNC'
+#!/bin/bash
+set -euo pipefail
+. /etc/default/wg-node
+umask 077
+WG_DIR=/etc/wireguard
+KEY_PARAM="$WG_PARAM_PATH/server/private-key"
+PUB_PARAM="$WG_PARAM_PATH/server/public-key"
+mkdir -p $WG_DIR
+
+ssm() { aws ssm "$@" --region "$PARAM_REGION"; }
+
+# ---- 서버 키 ----
+# 평소에는 버전만 본다 (복호화 없음 = KMS 요청 없음). 버전이 바뀌었거나 처음이면 키를 다시 읽는다
+VERSION=$(ssm get-parameter --name "$KEY_PARAM" --query Parameter.Version --output text)
+if [ ! -f $WG_DIR/wg0.interface ] || [ "$VERSION" != "$(cat $WG_DIR/server-key.version 2>/dev/null)" ]; then
+  SERVER_PRIV=$(ssm get-parameter --name "$KEY_PARAM" --with-decryption --query Parameter.Value --output text)
+  if [ "$SERVER_PRIV" = "UNSET" ]; then
+    # 처음: 키를 만들어 채운다. 여러 리전이 동시에 채우면 마지막 값이 남고, 다음 동기화 때 모두 그 키로 맞춰진다
+    SERVER_PRIV=$(wg genkey)
+    VERSION=$(ssm put-parameter --name "$KEY_PARAM" --type SecureString --value "$SERVER_PRIV" --overwrite --query Version --output text)
+    echo "server key: created (version $VERSION)"
+  elif ! SERVER_PUB=$(echo "$SERVER_PRIV" | wg pubkey 2>/dev/null); then
+    # 사람이 넣은 값이 키 형식이 아니면 덮어쓰지 않고 멈춘다
+    echo "server key: invalid value in $KEY_PARAM (version $VERSION)" >&2
+    exit 1
+  fi
+  SERVER_PUB=$(echo "$SERVER_PRIV" | wg pubkey)
+  NIC=$(ip -4 route show default | awk '{print $5; exit}')
+
+  cat > $WG_DIR/wg0.interface <<WGCONF
+[Interface]
+Address = $WG_SERVER_ADDRESS
+ListenPort = $WG_PORT
+PrivateKey = $SERVER_PRIV
+PostUp = iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT; iptables -t nat -A POSTROUTING -s $WG_TUNNEL_CIDR -o $NIC -j MASQUERADE
+PostDown = iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -t nat -D POSTROUTING -s $WG_TUNNEL_CIDR -o $NIC -j MASQUERADE
+WGCONF
+  unset SERVER_PRIV
+  echo "$VERSION" > $WG_DIR/server-key.version
+
+  if [ "$(ssm get-parameter --name "$PUB_PARAM" --query Parameter.Value --output text)" != "$SERVER_PUB" ]; then
+    ssm put-parameter --name "$PUB_PARAM" --type String --value "$SERVER_PUB" --overwrite >/dev/null
+  fi
+  echo "server key: version $VERSION, public $SERVER_PUB"
+fi
+
+# ---- 클라이언트: $WG_PARAM_PATH/clients/* → [Peer] (주소 = 터널 대역 + host) ----
+#   host 가 범위 밖이거나 겹치는 항목은 건너뛴다 (겹치면 모두. 나중 항목이 기존 기기의 주소를 가로채지 않도록)
+ssm get-parameters-by-path --path "$WG_PARAM_PATH/clients" --recursive \
+  --query 'Parameters[].[Name,Value]' --output json > $WG_DIR/clients.json
+
+python3 - "$WG_TUNNEL_CIDR" $WG_DIR/clients.json > $WG_DIR/peers.conf <<'PEERS'
+import collections, ipaddress, json, sys
+net = ipaddress.ip_network(sys.argv[1])
+clients = []
+for name, value in sorted(json.load(open(sys.argv[2])) or []):
+    short = name.rsplit("/", 1)[-1]
+    try:
+        c = json.loads(value)
+        clients.append((short, int(c["host"]), c["public_key"].strip()))
+    except Exception as e:
+        print("skip %s: invalid value (%s)" % (short, e), file=sys.stderr)
+count = collections.Counter(host for _, host, _ in clients)
+for short, host, key in clients:
+    if host < 2 or host >= net.num_addresses - 1:
+        print("skip %s: host %d out of range" % (short, host), file=sys.stderr)
+        continue
+    if count[host] > 1:
+        print("skip %s: host %d duplicated" % (short, host), file=sys.stderr)
+        continue
+    print("\n[Peer]\n# %s\nPublicKey = %s\nAllowedIPs = %s/32" % (short, key, net.network_address + host))
+PEERS
+
+# ---- 반영: 바뀐 경우만. 실행 중이면 syncconf (연결 유지, 서버 키 교체도 반영) ----
+cat $WG_DIR/wg0.interface $WG_DIR/peers.conf > $WG_DIR/wg0.conf.new
+if cmp -s $WG_DIR/wg0.conf.new $WG_DIR/wg0.conf; then
+  rm -f $WG_DIR/wg0.conf.new
+  exit 0
+fi
+mv $WG_DIR/wg0.conf.new $WG_DIR/wg0.conf
+if ip link show wg0 >/dev/null 2>&1; then
+  wg syncconf wg0 <(wg-quick strip wg0)
+fi
+echo "peers: $(grep -c '^\[Peer\]' $WG_DIR/peers.conf || true)"
+SYNC
+chmod 700 /usr/local/sbin/wg-sync
+
+cat > /etc/systemd/system/wg-sync.service <<'UNIT'
+[Unit]
+Description=Sync WireGuard server key and peers from SSM Parameter Store
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wg-sync
+StandardOutput=append:/var/log/wg-sync.log
+StandardError=append:/var/log/wg-sync.log
+UNIT
+
+cat > /etc/systemd/system/wg-sync.timer <<'UNIT'
+[Unit]
+Description=Sync WireGuard every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+# 처음 설정 (키 / 클라이언트) 후 시작
+/usr/local/sbin/wg-sync
+
+systemctl daemon-reload
+systemctl enable wg-quick@wg0
+systemctl restart wg-quick@wg0
+systemctl enable --now wg-sync.timer
+
+wg show
+echo "WireGuard bootstrap done"

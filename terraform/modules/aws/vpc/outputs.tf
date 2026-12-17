@@ -1,14 +1,4 @@
-output "id" {
-  description = "VPC ID"
-  value       = aws_vpc.this.id
-}
-
-output "arn" {
-  description = "VPC ARN"
-  value       = aws_vpc.this.arn
-}
-
-output "cidr_block" {
-  description = "VPC CIDR"
-  value       = aws_vpc.this.cidr_block
+output "vpcs" {
+  description = "key → { id, arn, cidr_block }"
+  value       = { for k, v in aws_vpc.this : k => { id = v.id, arn = v.arn, cidr_block = v.cidr_block } }
 }
