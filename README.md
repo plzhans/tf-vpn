@@ -27,6 +27,14 @@ GitHub Actions 로 내 AWS 계정에 개인 WireGuard VPN 서버를 만든다.
 brew install awscli gh
 ```
 
+아래 환경에서 테스트했다.
+
+| 항목 | 버전 |
+|---|---|
+| OS | macOS 26.6.2 (Darwin 25.6.0, arm64) |
+| AWS CLI | `aws-cli/2.44.2 Python/3.15.3 Darwin/25.6.0 source/arm64` |
+| GitHub CLI | `gh version 2.108.0` |
+
 ## 3. 로그인
 
 AWS SSO 프로필을 만든다 (처음 한 번). 세션 이름과 프로필 이름은 둘 다 `tf-vpn` 이다.
