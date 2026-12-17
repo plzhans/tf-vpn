@@ -16,7 +16,7 @@ GitHub Actions 로 배포한다. 브라우저(GitHub, AWS 콘솔)만 있으면 �
 
 ### 2. AWS 설정
 
-터미널(또는 AWS CloudShell)에서 한다. 예시의 `plzhans` 는 내 GitHub 아이디, `123456789012` 는 내 AWS 계정 ID 로 바꾼다.
+터미널(또는 AWS CloudShell)에서 한다.
 
 AWS 에 로그인한다. 리전은 배포할 리전이다.
 
@@ -32,24 +32,32 @@ aws iam create-open-id-connect-provider --url https://token.actions.githubuserco
 
 `EntityAlreadyExists` 가 나오면 이미 있는 것이니 넘어간다.
 
-배포 역할을 만든다. 출력되는 ARN 을 복사해 둔다.
+배포 역할을 만든다. `GITHUB_REPO` 를 내 저장소로 바꾼다. 출력되는 ARN 을 복사해 둔다.
 
 ```bash
-aws iam create-role --role-name github-actions-tf-vpn --query Role.Arn --output text --assume-role-policy-document '{
+GITHUB_REPO=plzhans/tf-vpn
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+```
+
+```bash
+aws iam create-role --role-name github-actions-tf-vpn --query Role.Arn --output text --assume-role-policy-document "$(cat <<EOF
+{
   "Version": "2012-10-17",
   "Statement": [{
     "Effect": "Allow",
-    "Principal": { "Federated": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com" },
+    "Principal": { "Federated": "arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com" },
     "Action": "sts:AssumeRoleWithWebIdentity",
     "Condition": {
       "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
       "StringLike": { "token.actions.githubusercontent.com:sub": [
-        "repo:plzhans/tf-vpn:ref:refs/heads/main",
-        "repo:plzhans/tf-vpn:environment:production"
+        "repo:${GITHUB_REPO}:ref:refs/heads/main",
+        "repo:${GITHUB_REPO}:environment:production"
       ]}
     }
   }]
-}'
+}
+EOF
+)"
 ```
 
 ```bash
