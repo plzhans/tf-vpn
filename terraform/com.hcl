@@ -1,38 +1,78 @@
-# ---------------------------------------------------------
-# 전체 공통 설정 (환경과 무관한 것만)
-#   - 공통 상수 (리전 코드 등)
-#   - terraform.source (유닛 실행 경로)
-#   - 각 유닛은 include "com_vars" 로 이 파일을 가져간다
-#   - 다른 파일을 읽지 않는다. 환경 값(계정, 리전, prefix)과 그 값이 필요한 설정
-#     (remote state, provider, 리전별 모듈 생성)은 각 env.hcl (예: aws/env.hcl) 이 이 파일을 읽어서 한다
-#     참조 방향: env.hcl → com.hcl (한쪽으로만)
-# ---------------------------------------------------------
 locals {
-  # AWS 리전 → 리전 코드 (provider alias, state 버킷 이름)
-  # 기본 활성 리전 전체. opt-in 리전(홍콩, 자카르타 등)은 계정에서 활성화한 뒤 한 줄 더한다
-  aws_region_codes = {
-    "us-east-1"      = "use1"  # 버지니아 북부
-    "us-east-2"      = "use2"  # 오하이오
-    "us-west-1"      = "usw1"  # 캘리포니아 북부
-    "us-west-2"      = "usw2"  # 오레곤
-    "ca-central-1"   = "cac1"  # 캐나다 중부
-    "sa-east-1"      = "sae1"  # 상파울루
-    "eu-central-1"   = "euc1"  # 프랑크푸르트
-    "eu-west-1"      = "euw1"  # 아일랜드
-    "eu-west-2"      = "euw2"  # 런던
-    "eu-west-3"      = "euw3"  # 파리
-    "eu-north-1"     = "eun1"  # 스톡홀름
-    "ap-south-1"     = "aps1"  # 뭄바이
-    "ap-northeast-1" = "apne1" # 도쿄
-    "ap-northeast-2" = "apne2" # 서울
-    "ap-northeast-3" = "apne3" # 오사카
-    "ap-southeast-1" = "apse1" # 싱가포르
-    "ap-southeast-2" = "apse2" # 시드니
+  # number = 지역 그룹 x 10 + 리전 끝자리. 주소 세 번째 옥텟이 되어 255 까지
+  # 바꾸면 그 리전 VPC 교체 + 터널 주소 변경
+  aws_regions = {
+    "ap-east-1"      = { short_code = "ape1", number = 11 }  # 홍콩 - 홍콩
+    "ap-east-2"      = { short_code = "ape2", number = 12 }  # 대만 - 타이베이
+    "ap-northeast-1" = { short_code = "apne1", number = 21 } # 일본 - 도쿄
+    "ap-northeast-2" = { short_code = "apne2", number = 22 } # 한국 - 서울
+    "ap-northeast-3" = { short_code = "apne3", number = 23 } # 일본 - 오사카
+    "ap-south-1"     = { short_code = "aps1", number = 31 }  # 인도 - 뭄바이
+    "ap-south-2"     = { short_code = "aps2", number = 32 }  # 인도 - 하이데라바드
+    "ap-southeast-1" = { short_code = "apse1", number = 41 } # 싱가포르 - 싱가포르
+    "ap-southeast-2" = { short_code = "apse2", number = 42 } # 호주 - 시드니
+    "ap-southeast-3" = { short_code = "apse3", number = 43 } # 인도네시아 - 자카르타
+    "ap-southeast-4" = { short_code = "apse4", number = 44 } # 호주 - 멜버른
+    "ap-southeast-5" = { short_code = "apse5", number = 45 } # 말레이시아 - 쿠알라룸푸르
+    "ap-southeast-6" = { short_code = "apse6", number = 46 } # 뉴질랜드 - 오클랜드
+    "ap-southeast-7" = { short_code = "apse7", number = 47 } # 태국 - 방콕
+    "eu-central-1"   = { short_code = "euc1", number = 51 }  # 독일 - 프랑크푸르트
+    "eu-central-2"   = { short_code = "euc2", number = 52 }  # 스위스 - 취리히
+    "eu-north-1"     = { short_code = "eun1", number = 61 }  # 스웨덴 - 스톡홀름
+    "eu-south-1"     = { short_code = "eus1", number = 71 }  # 이탈리아 - 밀라노
+    "eu-south-2"     = { short_code = "eus2", number = 72 }  # 스페인 - 아라곤
+    "eu-west-1"      = { short_code = "euw1", number = 81 }  # 아일랜드 - 더블린
+    "eu-west-2"      = { short_code = "euw2", number = 82 }  # 영국 - 런던
+    "eu-west-3"      = { short_code = "euw3", number = 83 }  # 프랑스 - 파리
+    "af-south-1"     = { short_code = "afs1", number = 91 }  # 남아공 - 케이프타운
+    "il-central-1"   = { short_code = "ilc1", number = 101 } # 이스라엘 - 텔아비브
+    "me-central-1"   = { short_code = "mec1", number = 111 } # UAE - 아부다비
+    "me-south-1"     = { short_code = "mes1", number = 121 } # 바레인 - 마나마
+    "ca-central-1"   = { short_code = "cac1", number = 131 } # 캐나다 - 몬트리올
+    "ca-west-1"      = { short_code = "caw1", number = 141 } # 캐나다 - 캘거리
+    "mx-central-1"   = { short_code = "mxc1", number = 151 } # 멕시코 - 케레타로
+    "sa-east-1"      = { short_code = "sae1", number = 161 } # 브라질 - 상파울루
+    "sa-west-1"      = { short_code = "saw1", number = 171 } # 칠레 - 산티아고
+    "us-east-1"      = { short_code = "use1", number = 181 } # 미국 - 버지니아 북부
+    "us-east-2"      = { short_code = "use2", number = 182 } # 미국 - 오하이오
+    "us-west-1"      = { short_code = "usw1", number = 191 } # 미국 - 캘리포니아 북부
+    "us-west-2"      = { short_code = "usw2", number = 192 } # 미국 - 오레곤
   }
+
+  # PREFIX / ENV 를 바꾸면 버킷이 바뀌어 기존 state 를 못 찾는다
+  # (STATE_BUCKET 으로 고정)
+  aws_account_id = get_env("AWS_ACCOUNT_ID")
+  prefix         = coalesce(get_env("PREFIX", ""), "HVPN")
+  env            = coalesce(get_env("ENV", ""), "PRD")
+  # AWS_MAIN_REGION 과 따로: 메인 리전을 바꿔도 버킷 유지
+  state_region = coalesce(get_env("STATE_REGION", ""), "ap-northeast-2")
+  state_bucket = coalesce(get_env("STATE_BUCKET", ""), lower("${local.prefix}-${local.env}-tfstate-${local.aws_account_id}-${local.aws_regions[local.state_region].short_code}"))
+
+  terraform_role_arn = get_env("TERRAFORM_ROLE_ARN", "")
+  assume_role        = merge([for arn in [local.terraform_role_arn] : { assume_role = { role_arn = arn } } if arn != ""]...)
 }
 
-# terraform/ 를 통째로 캐시에 복사하고 각 유닛 경로(예: aws/vpn-node)에서 실행한다
-#   → 유닛의 상대 경로 모듈(../../modules/...) 이 캐시 안에서도 유지됨
-terraform {
-  source = "${get_parent_terragrunt_dir()}//${path_relative_to_include()}"
+remote_state {
+  backend = "s3"
+
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite_terragrunt"
+  }
+
+  config = merge({
+    bucket = local.state_bucket
+    # 스택이 만든 리전 유닛도 예전 regions/<리전> 폴더 시절 state 를 그대로 쓴다
+    key    = "${replace(path_relative_to_include("com_vars"), "/.terragrunt-stack", "/regions")}/terraform.tfstate"
+    region = local.state_region
+
+    encrypt      = true
+    use_lockfile = true
+
+    # terragrunt 가 만드는 버킷이라 default_tags 가 안 붙는다
+    disable_bucket_update = false
+    s3_bucket_tags = {
+      ManagedByTerraform = "True"
+    }
+  }, local.assume_role)
 }

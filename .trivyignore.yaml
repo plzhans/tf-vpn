@@ -1,0 +1,8 @@
+# make tf-scan 에서 의도적으로 허용하는 항목. 이유가 없어지면 지운다
+misconfigurations:
+  - id: AWS-0104
+    statement: VPN 노드는 클라이언트 트래픽을 인터넷으로 내보내야 해서 egress 전체 허용이 필요
+  - id: AWS-0178
+    statement: VPC Flow Logs 는 비용이 생긴다 (프리 티어 목표). 필요할 때 켠다
+  - id: AWS-0017
+    statement: CMK 는 키당 월 $1. 로그 그룹은 기본 암호화(AWS 관리 키)로 둔다

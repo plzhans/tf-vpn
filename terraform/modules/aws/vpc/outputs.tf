@@ -1,4 +1,18 @@
-output "vpcs" {
-  description = "key → { id, arn, cidr_block }"
-  value       = { for k, v in aws_vpc.this : k => { id = v.id, arn = v.arn, cidr_block = v.cidr_block } }
+output "vpc_id" {
+  value = local.vpc_id
+}
+
+output "vpc_cidr" {
+  description = "이 모듈이 맡은 대역 (기존 VPC 면 붙인 보조 대역)"
+  value       = var.cidr
+}
+
+output "igw_id" {
+  value = local.igw_id
+}
+
+output "public_subnet_ids" {
+  description = "public_subnets key → 서브넷 ID"
+  value       = { for k, s in aws_subnet.public : k => s.id }
+  depends_on  = [aws_route.public_internet, aws_route_table_association.public]
 }

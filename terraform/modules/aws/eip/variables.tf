@@ -1,12 +1,18 @@
 variable "eips" {
   description = "EIP. key = 논리 이름"
   type = map(object({
-    name        = string           # Name 태그
-    instance_id = optional(string) # 붙일 인스턴스 (null 이면 붙이지 않는다)
-    tags        = optional(map(string), {})
+    name                 = string
+    instance_id          = optional(string)
+    network_interface_id = optional(string)
+    tags                 = optional(map(string), {})
   }))
   default  = {}
   nullable = false
+
+  validation {
+    condition     = alltrue([for e in var.eips : e.instance_id == null || e.network_interface_id == null])
+    error_message = "instance_id 와 network_interface_id 중 하나만 준다."
+  }
 }
 
 variable "tags" {

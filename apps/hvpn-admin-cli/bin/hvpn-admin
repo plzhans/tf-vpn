@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 계정 폴더 .envrc 가 이 폴더를 PATH 에 넣는다
+# cd 대신 --project: CLI 가 지금 폴더 .env 를 읽게
+exec uv run --project "$(cd "$(dirname "$0")/.." && pwd)" hvpn-admin "$@"

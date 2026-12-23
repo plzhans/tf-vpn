@@ -1,5 +1,5 @@
 name: Setup terraform / terragrunt
-description: .terraform-version / .terragrunt-version 기준으로 바이너리 설치 (버전 파일이 바뀌면 캐시 갱신)
+description: .terraform-version / .terragrunt-version / .trivy-version 기준으로 바이너리 설치 (버전 파일이 바뀌면 캐시 갱신)
 
 runs:
   using: composite
@@ -10,13 +10,14 @@ runs:
       run: |
         echo "tf=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
         echo "tg=$(cat .terragrunt-version)" >> "$GITHUB_OUTPUT"
+        echo "trivy=$(cat .trivy-version)" >> "$GITHUB_OUTPUT"
 
     - name: Cache binaries
       id: cache
       uses: actions/cache@v6
       with:
         path: ${{ github.workspace }}/.ci-bin
-        key: tf-tg-bin-${{ runner.os }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}
+        key: tf-tg-bin-${{ runner.os }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}-${{ steps.ver.outputs.trivy }}
 
     - name: Install
       if: steps.cache.outputs.cache-hit != 'true'
@@ -28,6 +29,7 @@ runs:
         unzip -o -q /tmp/tf.zip terraform -d .ci-bin
         curl -fsSL -o .ci-bin/terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${{ steps.ver.outputs.tg }}/terragrunt_linux_amd64"
         chmod +x .ci-bin/terragrunt
+        curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${{ steps.ver.outputs.trivy }}/trivy_${{ steps.ver.outputs.trivy }}_Linux-64bit.tar.gz" | tar -xz -C .ci-bin trivy
 
     - name: Add to PATH
       shell: bash
@@ -35,10 +37,9 @@ runs:
         echo "${{ github.workspace }}/.ci-bin" >> "$GITHUB_PATH"
         "${{ github.workspace }}/.ci-bin/terraform" -version
         "${{ github.workspace }}/.ci-bin/terragrunt" --version
+        "${{ github.workspace }}/.ci-bin/trivy" --version
 
-    # provider 캐시: 유닛마다 aws provider 를 따로 받지 않고 한 번 받아 공유한다
-    #   TG_PROVIDER_CACHE 는 terragrunt 가 로컬 캐시 서버를 띄워 run --all 병렬 init 에도 안전
-    #   lock 파일(provider 버전)이 바뀌면 키가 바뀐다
+    # terragrunt 캐시 서버라 run --all 병렬 init 에도 안전
     - name: Enable provider cache
       shell: bash
       run: |

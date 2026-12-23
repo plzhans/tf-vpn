@@ -1,0 +1,7 @@
+[Interface]
+Address = ${WG_SERVER_ADDRESS}
+ListenPort = ${WG_PORT}
+PrivateKey = ${SERVER_PRIV}
+# 출구 전용: 클라이언트끼리, 밖 → 클라이언트 새 연결 차단
+PostUp = iptables -A FORWARD -i %i -o %i -j DROP; iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -A FORWARD -o %i -j DROP; iptables -t nat -A POSTROUTING -s ${WG_TUNNEL_CIDR} -o ${NIC} -j MASQUERADE
+PostDown = iptables -D FORWARD -i %i -o %i -j DROP; iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -D FORWARD -o %i -j DROP; iptables -t nat -D POSTROUTING -s ${WG_TUNNEL_CIDR} -o ${NIC} -j MASQUERADE

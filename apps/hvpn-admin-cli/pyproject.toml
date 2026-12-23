@@ -1,0 +1,28 @@
+[project]
+name = "hvpn-admin-cli"
+version = "0.1.0"
+description = "hvpn admin CLI (WireGuard peers in SSM Parameter Store, ...)"
+requires-python = ">=3.13"
+dependencies = [
+    "boto3>=1.35",
+    "pypng>=0.20220715",
+    "qrcode>=8",
+    "typer>=0.15",
+]
+
+[project.scripts]
+hvpn-admin = "hvpn_admin.app:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "moto[ssm]>=5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# 프로젝트 이름(hvpn-admin-cli)과 패키지 이름(hvpn_admin)이 달라 직접 지정
+[tool.hatch.build.targets.wheel]
+packages = ["src/hvpn_admin"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

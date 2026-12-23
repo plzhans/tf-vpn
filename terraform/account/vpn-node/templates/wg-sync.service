@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync WireGuard server key and peers from SSM Parameter Store
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wg-sync
+StandardOutput=append:/var/log/wg-sync.log
+StandardError=append:/var/log/wg-sync.log

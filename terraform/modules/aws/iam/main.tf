@@ -1,10 +1,8 @@
 locals {
-  # 관리형 정책 연결 (key = 역할key/정책ARN)
   attachments = { for a in flatten([
     for k, r in var.roles : [for arn in r.managed_policy_arns : { key = "${k}/${arn}", role = k, policy_arn = arn }]
   ]) : a.key => a }
 
-  # 인라인 정책 (key = 역할key/정책이름)
   inline_policies = { for p in flatten([
     for k, r in var.roles : [for name, policy in r.inline_policies : { key = "${k}/${name}", role = k, name = name, policy = policy }]
   ]) : p.key => p }
@@ -43,7 +41,6 @@ resource "aws_iam_role_policy" "this" {
   policy = each.value.policy
 }
 
-# Instance profile (EC2 에 역할을 붙일 때). role = 이 모듈의 역할 key, role_name = 외부 역할
 resource "aws_iam_instance_profile" "this" {
   for_each = var.instance_profiles
 

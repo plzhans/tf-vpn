@@ -1,0 +1,21 @@
+- 수정 전 DEVELOP.md / README.md 관련 절 읽기.
+- terraform/ 을 Bash(sed 등)로 고쳤으면 `make tf-validate WORKING_DIR=terraform/account` 직접 (terraform/ 전체는 units/ 원본까지 잡아 실패), modules/ 면 `make tf-test WORKING_DIR=terraform/modules` 도 (hook 은 Edit/Write 만 봄).
+- plan 은 요청 시에만.
+- 설정 파일: <종류>_<용도>.hcl 의 locals.<모듈> (하위 모듈도 같은 파일, 예: network_vpc_egress.hcl = vpc, vpc_security_group). 단일 유닛은 key → 설정 map, terragrunt.hcl 은 fileset 수집 + merge → inputs 만 (모든 단일 유닛 같은 모양). 리전 유닛은 처리 중인 리전 하나 기준 key → 설정 (vpn-network 는 network_, vpn-node 는 node_<종류>_<용도>.hcl, 노드용 용도 egress. 공통 값은 vpn-node/node_config.hcl, 둘 다 읽음), units/<cloud>/<유닛>/terragrunt.hcl 이 파일마다 read 해 inputs 에 연결, 안 켠 리전은 빈 map.
+- 유닛 파일: 계산은 전부 hcl. main.tf 는 모듈 선언 + 변수 / local 연결만 (입력은 var.x / local.x, for_each 모듈은 each.value.x. for / 조건식 / 다른 모듈 output 참조 금지), variable.tf (선언 + validation), output.tf (계산 없이 연결만). locals.tf 는 units/aws/vpn-network (노드 AZ 조회 data → 서브넷, vpc output → SG) / vpn-node (모듈 output → output 값) 만. 예외 main.tf: iam / vpn-node-dns = 기존 리소스 조회 data + 조건 import (import 는 루트에만), account-region = opt-in 리전 조회 data + 필터. dependency output 을 쓰는 계산은 locals 가 아니라 inputs 에서.
+- 모듈: for_each + map 입력, count 금지, 모듈끼리 참조 금지 (컴포지트 모듈 안 만듦). 예외 vpc: VPC 하나 = 호출 하나 (모듈 블록 for_each), VPC / IGW / 퍼블릭 서브넷 / 라우트 / 기존 VPC 보조 대역을 한 모듈에. 조합은 유닛에서. 모듈 계산 로직은 모듈 옆 tests/*.tftest.hcl (mock provider) 로 검사. 조합 로직은 유닛 locals / validation, 유닛엔 테스트 안 둠.
+- 환경 변수 / 리전 / 리소스 이름 / 파라미터 경로 변경 → README.md, DEVELOP.md 같이 수정. 리소스 추가 / 삭제 / 이름 / env.hcl 기본값 변경 → RESOURCES.md 도 (plan 으로 확인).
+- 리전별 유닛: 계정의 <유닛>/terragrunt.stack.hcl 이 com.hcl 리전 전부를 expansion 으로 <유닛>/.terragrunt-stack/<리전> 에 만든다 (git 제외, run --all 이 자동 생성). 원본 = terraform/units/<cloud>/<유닛>/ (terragrunt.hcl + *.tf, 계정 밖이라 탐색 안 됨). 설정 hcl / templates 는 계정 <유닛>/ 에. 리전 = 만든 폴더 이름. state key 는 com.hcl 이 .terragrunt-stack → regions 로 바꿔 예전 regions/<리전> 그대로. opt-in 리전은 account-region 유닛이 켬 (vpn-network 가 의존). 켜기는 env.hcl vpn.regions: 리전이 있으면 vpn-network (무료, destroy 제외. DESTROY_ALL 만), egress.enabled == true 면 vpn-node (아니면 빈 map → apply 가 삭제). 코드에 리전별 분기 / 템플릿 렌더링 금지 (예외: 기본 리전 vpn-network 의 vpc 공유 = node_config.hcl shared_vpc 하나).
+- .tf 모듈 경로는 terragrunt 캐시(`.terragrunt-cache/<해시>/<해시>`) 기준: 일반 유닛 `../../../../../modules`, 리전 유닛 `../../../../../../../modules` (cloudflare 는 한 단계 더). com.hcl 에 terraform.source 두지 않는다.
+- 다른 유닛 / 파일 경로는 account 폴더 기준: `root_dir = dirname(find_in_parent_folders("env.hcl"))`, `"${local.root_dir}/<유닛>"`. `../` 상대 경로 금지.
+- hcl locals 는 root_dir / env / com read 를 맨 위에 두고 한 줄 띄운다.
+- 클라우드 분리: aws 유닛은 terraform/<account>/ 바로 아래, 다른 클라우드는 terraform/<account>/<cloud>/ (provider 는 그 provider.hcl, aws 기본 리전 유닛은 env.hcl, 리전 유닛은 units/aws/region.hcl 을 include 해 생성. 리전 유닛은 env.hcl include 안 함 (generate 이름 충돌), 값만 read) + modules/<cloud>/. com.hcl (공통 상수: 리전 표 aws_regions 숏코드 · 대역 번호 + state), modules/, units/ 는 terraform/ 바로 아래 (account 폴더는 통째로 복사하는 단위). 클라우드 간은 dependency output 만, 다른 클라우드 설정 파일 읽기 금지. 방향 cloudflare → aws.
+- provider 버전 변경 → `make tf-lock WORKING_DIR=terraform/account` (유닛 + 모듈 lock 갱신).
+- 설정 값에 연결하는 환경 변수 이름 = env.hcl / com.hcl 키 경로 대문자, 단계 사이 _ (vpn.node.skip → VPN_NODE_SKIP).
+- SSM 경로는 `/<PREFIX>-<ENV>/CP/...` (메인 리전, 전 리전 관리) / `DP/...` (노드 리전 전용). 사용자(`CP/USERS`)는 서비스(`CP/WIREGUARD`)를 모른다.
+- 리소스 이름 / SSM 경로 / 로그 그룹: `<PREFIX>-<ENV>-...`, `/<PREFIX>-<ENV>/...` 대문자 (env.hcl name_prefix). 소문자만 되는 곳(S3)만 lower(). prefix / env 안 들어가는 값(DNS, 숏코드, 도메인)은 소문자.
+- 주석은 필요할 때만: 코드로 알 수 없는 이 프로젝트만의 결정 (비용 / 보안 이유, 코드에 안 보이는 다른 파일 / 시스템과의 연결) 만. 코드 / 문맥에 드러난 것 (값의 출처, 블록이 하는 일, 문법) 과 도구 동작 (include / generate / mock / dependency / 캐시 / moved 등, 테라폼 개발자가 아는 것) 은 쓰지 않는다. 애매하면 안 단다. 많으면 오염. 파일을 고칠 때 이런 주석은 지운다.
+- 주석은 짧게, 값 위 별도 줄로. 긴 꼬리 주석 / 한 줄에 여러 사실 / 헤더 블록 금지 (가로 스크롤 안 생기게).
+- 커밋 메시지도 무엇(diff 에 보임) 말고 왜.
+- 키가 state / userdata / 로그에 들어가면 안 됨.
+- 보고: 돌린 검증 + 결과, 안 돌린 건 "미검증". AMI/AZ/리전, userdata 동작, 리소스 교체는 validate 로 못 잡음 → "plan 확인 필요". userdata 변경 = 시작 템플릿 새 버전 → ASG instance refresh 로 노드 교체.

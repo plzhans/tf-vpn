@@ -1,42 +1,64 @@
 #!/usr/bin/env bash
-# Register GitHub OIDC in AWS so GitHub Actions (CI) can deploy (once per account)
-#
-# Usage:
-#   aws login --region <deploy region>
-#   ./scripts/setup-aws-github-oidc.sh
 set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+load_dotenv
 
-ROLE_NAME="github-actions-tf-vpn"
+usage() {
+  echo "Usage: $0 [--profile <profile>] [--repo <owner/repo or URL>] [--non-interactive]" >&2
+  exit 1
+}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) [ $# -ge 2 ] || usage; export AWS_PROFILE="$2"; shift 2 ;;
+    --repo) [ $# -ge 2 ] || usage; GITHUB_REPO="$2"; shift 2 ;;
+    --non-interactive) NON_INTERACTIVE=true; shift ;;
+    *) usage ;;
+  esac
+done
+
+ROLE_NAME="TerraformExecutionRole"
 OIDC_URL="token.actions.githubusercontent.com"
 
-# GitHub repository: always ask
-read -r -p "GitHub repository (owner/repo or URL): " GITHUB_REPO
+# git may not be installed
+GIT_CONFIG_FILE="$(dirname "$0")/../.git/config"
+DEFAULT_REPO=""
+if [ -f "${GIT_CONFIG_FILE}" ]; then
+  section=""
+  while IFS= read -r line; do
+    case "${line}" in
+      "["*) section="${line}" ;;
+      *=*)
+        key=$(echo "${line%%=*}" | tr -d '[:space:]')
+        value=$(echo "${line#*=}" | tr -d '[:space:]')
+        if [ "${section}" = '[remote "origin"]' ] && [ "${key}" = "url" ]; then
+          DEFAULT_REPO="${value}"
+          break
+        fi
+        ;;
+    esac
+  done < "${GIT_CONFIG_FILE}"
+fi
+need GITHUB_REPO "GitHub repository (owner/repo or URL)" "${DEFAULT_REPO}"
 
-# Accept any of these and turn them into owner/repo:
-#   owner/repo, /owner/repo
-#   https://github.com/owner/repo(.git)
-#   github.com/owner/repo
-#   git@github.com:owner/repo.git
-#   ssh://git@github.com/owner/repo.git
-GITHUB_REPO=$(echo "${GITHUB_REPO}" | sed -E \
-  -e 's#^[[:space:]]+|[[:space:]]+$##g' \
-  -e 's#^[a-z+]+://##' \
-  -e 's#^[^@/]+@##' \
-  -e 's#^github\.com[:/]##' \
-  -e 's#\.git/?$##' \
-  -e 's#^/+|/+$##g')
+repo=$(echo "${GITHUB_REPO}" | tr -d '[:space:]')
+for front in "https://" "http://" "ssh://" "git@" "github.com/" "github.com:" "/"; do
+  repo="${repo#"${front}"}"
+done
+for back in "/" ".git"; do
+  repo="${repo%"${back}"}"
+done
+GITHUB_REPO="${repo}"
 
 if [[ ! "${GITHUB_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "Invalid repository: '${GITHUB_REPO}' (expected owner/repo)" >&2
   exit 1
 fi
 
-# AWS account: the one you are logged in to
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 OIDC_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/${OIDC_URL}"
 
-# GitHub IDs: newer repos send the token subject as repo:owner@<owner id>/repo@<repo id>:...
-# (immutable subject). Allow both forms. Public repos only (GitHub API without login).
+# Newer repos send sub as repo:owner@<id>/repo@<id>:...
+# (immutable subject): allow both. Public repos only (no login)
 GITHUB_IDS=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPO}" 2> /dev/null \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["owner"]["id"], d["id"])' 2> /dev/null || true)
 if [ -n "${GITHUB_IDS}" ]; then
@@ -49,14 +71,9 @@ fi
 
 echo "AWS account : ${AWS_ACCOUNT_ID}"
 echo "Repository  : ${GITHUB_REPO} (${GITHUB_REPO_IMMUTABLE})"
-read -r -p "Continue? [y/N]: " ANSWER
-if [[ ! "${ANSWER}" =~ ^[Yy]$ ]]; then
-  echo "Aborted"
-  exit 1
-fi
+confirm "Continue?"
 echo
 
-# 1. Identity provider (lets AWS trust GitHub Actions tokens)
 echo "[1/3] Identity provider"
 if aws iam get-open-id-connect-provider --open-id-connect-provider-arn "${OIDC_ARN}" > /dev/null 2>&1; then
   echo "      already exists"
@@ -67,11 +84,15 @@ else
   echo "      created"
 fi
 
-# 2. Deploy role (usable only from the repo's main branch and production / destroy environments)
+# :root = any principal of this account allowed to assume (SSO admin)
 TRUST_POLICY=$(cat <<EOF
 {
   "Version": "2012-10-17",
   "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "AWS": "arn:aws:iam::${AWS_ACCOUNT_ID}:root" },
+    "Action": "sts:AssumeRole"
+  }, {
     "Effect": "Allow",
     "Principal": { "Federated": "${OIDC_ARN}" },
     "Action": "sts:AssumeRoleWithWebIdentity",
@@ -100,21 +121,19 @@ else
   echo "      created"
 fi
 
-# 3. Permissions
 echo "[3/3] Policy AdministratorAccess"
 aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
 echo "      attached"
 
-DEPLOY_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2> /dev/null || true)}}"
+AWS_MAIN_REGION="${AWS_MAIN_REGION:-ap-south-1}"
 
 echo
 echo "Done. Values for GitHub Variables (step 3)."
-if [ -z "${DEPLOY_REGION}" ]; then
-  echo "AWS_REGION is unknown: set it to your deploy region after pasting."
-fi
 echo "Paste into your terminal to set them as shell variables:"
 echo
 echo "GITHUB_REPO=${GITHUB_REPO}"
-echo "AWS_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
+echo "TERRAFORM_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/${ROLE_NAME}"
 echo "AWS_ACCOUNT_ID=${AWS_ACCOUNT_ID}"
-echo "AWS_REGION=${DEPLOY_REGION}"
+echo "AWS_MAIN_REGION=${AWS_MAIN_REGION}"
+echo
+echo "Same TERRAFORM_ROLE_ARN goes into terraform/account/.env for local runs."
