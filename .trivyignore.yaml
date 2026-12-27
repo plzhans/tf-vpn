@@ -3,6 +3,8 @@ misconfigurations:
   - id: AWS-0104
     statement: VPN 노드는 클라이언트 트래픽을 인터넷으로 내보내야 해서 egress 전체 허용이 필요
   - id: AWS-0178
-    statement: VPC Flow Logs 는 비용이 생긴다 (프리 티어 목표). 필요할 때 켠다
+    statement: VPC Flow Logs 는 비용이 생겨 기본 끔 (프리 티어 목표). 필요할 때 env.hcl vpc_flow_logs.retention_days 를 1 이상으로 켠다
   - id: AWS-0017
-    statement: CMK 는 키당 월 $1. 로그 그룹은 기본 암호화(AWS 관리 키)로 둔다
+    statement: CMK 는 키당 월 $1 이라 기본 끔 (AWS 관리 키로 암호화). 필요할 때 env.hcl logs_cmk_enabled 로 켠다
+  - id: AWS-0066
+    statement: node_deregister 는 노드가 꺼질 때만 도는 짧은 함수라 X-Ray 추적이 필요 없다 (권한 / 비용을 늘리지 않는다)

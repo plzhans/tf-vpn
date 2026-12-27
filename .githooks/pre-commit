@@ -2,7 +2,7 @@
 # Enable once per clone: git config core.hooksPath .githooks
 set -euo pipefail
 
-if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.(tf|hcl)$'; then
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '^terraform/.*\.(tf|hcl)$'; then
   exit 0
 fi
 

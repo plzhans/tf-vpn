@@ -9,6 +9,7 @@ from hvpn_admin.keys import keypair
 NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 # .0 네트워크, .1 서버, .255 브로드캐스트
 HOSTS = range(2, 255)
+TAGS = [{"Key": "ManagedBy", "Value": "Application"}, {"Key": "CreatedBy", "Value": "hvpn-admin-cli"}]
 
 
 def device_label(did):
@@ -77,7 +78,7 @@ class PeerStore:
 
     def _put(self, name, value, type="String"):
         try:
-            self.ssm.put_parameter(Name=name, Value=value, Type=type, Overwrite=False)
+            self.ssm.put_parameter(Name=name, Value=value, Type=type, Overwrite=False, Tags=TAGS)
             return True
         except ClientError as e:
             if e.response["Error"]["Code"] == "ParameterAlreadyExists":
@@ -92,7 +93,12 @@ class PeerStore:
 
     def _next(self, kind):
         # 버전 = 번호. 덮어쓸 때마다 SSM 이 원자적으로 올린다
-        return self.ssm.put_parameter(Name="%s/SEQ/%s" % (self.users, kind), Value=kind, Type="String", Overwrite=True)["Version"]
+        name = "%s/SEQ/%s" % (self.users, kind)
+        n = self.ssm.put_parameter(Name=name, Value=kind, Type="String", Overwrite=True)["Version"]
+        # Overwrite 와 Tags 는 같이 못 쓴다
+        if n == 1:
+            self.ssm.add_tags_to_resource(ResourceType="Parameter", ResourceId=name, Tags=TAGS)
+        return n
 
     def _user_name(self, uid):
         return "%s/USERS/%d" % (self.users, uid)
@@ -164,21 +170,25 @@ class PeerStore:
             raise
 
     def config(self):
-        names = {"%s/CONFIG/%s" % (self.base, k): k for k in ("REGIONS", "DEFAULT-REGION")}
-        got = {names[p["Name"]]: p["Value"] for p in self.ssm.get_parameters(Names=list(names))["Parameters"]}
-        if len(got) < 2:
-            raise PeerError("%s/CONFIG not found: deploy first, or check PREFIX / ENV / AWS_MAIN_REGION (hvpn-admin show)" % self.base)
-        regions = [r for r in got["REGIONS"].split(",") if r and r != "NONE"]
-        return regions, got["DEFAULT-REGION"]
+        """노드를 켠 리전 = CONFIG/NODES/<리전> 이 있는 리전 (리전 stack 이 노드와 같이 만든다)"""
+        name = "%s/CONFIG/DEFAULT-REGION" % self.base
+        try:
+            default = self.ssm.get_parameter(Name=name)["Parameter"]["Value"]
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ParameterNotFound":
+                raise PeerError("%s not found: deploy first, or check PREFIX / ENV / AWS_MAIN_REGION (hvpn-admin show)" % name)
+            raise
+        regions = sorted(p["Name"].rsplit("/", 1)[1] for p in self._scan("CONFIG/NODES"))
+        return regions, default
 
     def node(self, region):
-        """ssm-parameter 가 쓴 {endpoint, port, tunnel_cidr, dns, allowed_ips}"""
+        """terraform ssm-parameter 유닛이 쓴 {port, tunnel_cidr, dns, allowed_ips}"""
         name = "%s/CONFIG/NODES/%s" % (self.base, region)
         try:
             return json.loads(self.ssm.get_parameter(Name=name)["Parameter"]["Value"])
         except ClientError as e:
             if e.response["Error"]["Code"] == "ParameterNotFound":
-                raise PeerError("%s not found: apply ssm-parameter first" % name)
+                raise PeerError("%s not found: enable the node in that region (vpn stack egress) and apply" % name)
             raise
 
     def server_public_key(self):
@@ -353,7 +363,8 @@ class PeerStore:
                 raise
             old = None
         priv, pub = keygen()
-        self.ssm.put_parameter(Name=key, Value=priv, Type="SecureString", Overwrite=True)
+        write = {"Tags": TAGS} if old is None else {"Overwrite": True}
+        self.ssm.put_parameter(Name=key, Value=priv, Type="SecureString", **write)
         try:
             for p in dev.peers:
                 self.ssm.put_parameter(Name=p.name, Value=json.dumps({"public_key": pub, "host": p.host}), Type="String", Overwrite=True)

@@ -7,7 +7,7 @@ def apply_now(settings, regions):
     for r in sorted(set(regions)):
         try:
             resp = settings.client("ssm", r).send_command(
-                Targets=[{"Key": "tag:Name", "Values": [settings.node_name(r)]}],
+                Targets=[{"Key": "tag:aws:autoscaling:groupName", "Values": [settings.node_asg(r)]}],
                 DocumentName="AWS-RunShellScript",
                 Parameters={"commands": ["systemctl start wg-sync.service"]},
                 Comment="hvpn-admin: apply peers",

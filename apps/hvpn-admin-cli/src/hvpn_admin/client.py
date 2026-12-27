@@ -24,7 +24,7 @@ def address(tunnel_cidr, host):
 
 
 def render(private_key, host, node, server_public_key, endpoint):
-    """node = CONFIG/NODES/<리전> 값, endpoint = host:port"""
+    """node = CONFIG/NODES/<리전> 값, endpoint = 노드 IP:port"""
     return (
         "[Interface]\n"
         "PrivateKey = %s\n"

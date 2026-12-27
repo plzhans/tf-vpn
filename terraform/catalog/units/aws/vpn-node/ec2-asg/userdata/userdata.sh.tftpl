@@ -1,0 +1,77 @@
+#!/bin/bash
+set -euxo pipefail
+exec > >(tee -a /var/log/user-data.log) 2>&1
+
+# 키는 넣지 않는다 (set -x 로 로그에 남는다)
+cat > /etc/default/wg-node <<ENV
+NODE_REGION="${NODE_REGION}"
+PARAM_REGION="${PARAM_REGION}"
+WG_PARAM_PATH="${WG_PARAM_PATH}"
+WG_PORT="${WG_PORT}"
+WG_TUNNEL_CIDR="${WG_TUNNEL_CIDR}"
+WG_SERVER_ADDRESS="${WG_SERVER_ADDRESS}"
+ENV
+. /etc/default/wg-node
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y --no-install-recommends \
+  iputils-ping \
+  netcat-openbsd \
+  dnsutils \
+  gettext-base \
+  iptables \
+  python3 \
+  wireguard \
+  wireguard-tools
+
+# 첫 부팅에 snapd seed 가 끝나기 전에 설치하면 실패한다
+snap wait system seed.loaded
+snap install aws-cli --classic
+
+# 같은 그룹 노드가 Name 이 같아 콘솔에서 구분되게 (딸린 볼륨 / ENI 도 같은 끝 8자리)
+IMDS_TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+imds() { curl -fsS -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" "http://169.254.169.254/latest/meta-data/$1"; }
+INSTANCE_ID=$(imds instance-id)
+NODE_NAME=$(imds tags/instance/Name)
+ID8=$${INSTANCE_ID: -8}
+ENI_ID=$(imds "network/interfaces/macs/$(imds mac)/interface-id")
+ROOT_VOLUME_ID=$(aws ec2 describe-volumes --region "$NODE_REGION" --filters "Name=attachment.instance-id,Values=$INSTANCE_ID" --query 'Volumes[0].VolumeId' --output text)
+aws ec2 create-tags --region "$NODE_REGION" --resources "$INSTANCE_ID" --tags "Key=Name,Value=$NODE_NAME-$ID8"
+aws ec2 create-tags --region "$NODE_REGION" --resources "$ROOT_VOLUME_ID" --tags "Key=Name,Value=$${NODE_NAME/-EC2-/-EBS-}-$ID8-ROOT"
+aws ec2 create-tags --region "$NODE_REGION" --resources "$ENI_ID" --tags "Key=Name,Value=$${NODE_NAME/-EC2-/-ENI-}-$ID8"
+
+%{ if CWAGENT_ENABLED ~}
+CWAGENT_DEB=/tmp/amazon-cloudwatch-agent.deb
+curl -fsSL -o $CWAGENT_DEB "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/$(dpkg --print-architecture)/latest/amazon-cloudwatch-agent.deb"
+dpkg -i -E $CWAGENT_DEB
+rm -f $CWAGENT_DEB
+%{ endif ~}
+
+%{ for dst, content in NODE_FILES ~}
+mkdir -p "$(dirname ${dst})"
+cat > ${dst} <<'NODE_FILE'
+${content}
+NODE_FILE
+%{ endfor ~}
+chmod 700 /usr/local/sbin/wg-sync /usr/local/sbin/wg-endpoint
+
+%{ if CWAGENT_ENABLED ~}
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+%{ endif ~}
+
+cat > /etc/sysctl.d/99-wireguard.conf <<'SYSCTL'
+net.ipv4.ip_forward = 1
+SYSCTL
+sysctl --system
+
+/usr/local/sbin/wg-sync
+
+systemctl daemon-reload
+systemctl enable wg-quick@wg0
+systemctl restart wg-quick@wg0
+systemctl enable --now wg-sync.timer
+
+wg show
+echo "WireGuard bootstrap done"

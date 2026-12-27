@@ -1,6 +1,6 @@
 # TODO: 노드 동적 제어 (admin-cli → Lambda)
 
-리전 노드를 terraform apply / destroy 없이 admin-cli 로 켜고 끈다. 지금은 env.hcl `vpn.regions` + apply 로만 노드가 생기고, 지울 때마다 DNS 레코드 NXDOMAIN 캐시 문제가 있다.
+리전 노드를 terraform apply / destroy 없이 admin-cli 로 켜고 끈다. 지금은 리전 폴더 stack `egress` + apply 로만 노드가 생기고, 지울 때마다 DNS 레코드 NXDOMAIN 캐시 문제가 있다.
 
 ## 목표
 
@@ -26,8 +26,8 @@
 | 노드 상태 `{status, instance_id, public_ip, wg_started_at, heartbeat}` | 노드 (정상 종료 / 이상 종료는 Lambda) | SSM `DP/NODES/<리전>/STATUS` |
 | 실제 리소스 (EIP 유무, ASG 대수, 인스턴스) | AWS | 저장 안 함, 매번 조회 |
 
-- Lambda 가 만드는 EIP 태그: `Name` (userdata 가 찾는 이름, 지금 그대로), `Project`, `Environment`, `ManagedByLambda = True`, `NodeId`
-- IAM: EIP 생성은 `aws:RequestTag`, 반납 / 연결은 `ec2:ResourceTag/ManagedByLambda` 조건으로 제한
+- Lambda 가 만드는 EIP 태그: `Name` (userdata 가 찾는 이름, 지금 그대로), `Project`, `Environment`, `ManagedBy = Application`, `CreatedBy = <함수 이름>`, `NodeId`
+- IAM: EIP 생성은 `aws:RequestTag`, 반납 / 연결은 `ec2:ResourceTag/ManagedBy` = `Application` 조건으로 제한
 - Cloudflare 레코드는 이름 규칙(`<숏코드>-001.<도메인>`)으로 식별, comment 에 `managed-by-lambda`
 
 ## 시나리오
@@ -62,7 +62,7 @@
 ### 감시 (EventBridge Scheduler, 5분마다)
 
 - 기반 리전만 조회 (35개 전부 아님)
-- 대수 0 인데 남은 `ManagedByLambda` EIP → 반납 (월 $3.6 / 개 누수 방지)
+- 대수 0 인데 남은 `ManagedBy = Application` EIP → 반납 (월 $3.6 / 개 누수 방지)
 - STATUS `up` 인데 heartbeat 오래됨 → `down` 으로 정리
 - 비용: 월 8,640 회, 약 5,400 GB-초 → 무료 한도의 1~2%. 로그 그룹 보존 기간 지정 (예: 7일)
 
@@ -70,11 +70,11 @@
 
 - SSM 리전 목록에 추가 → CI apply (`gh workflow run`) → 기반 생성 후 node up
 - opt-in 리전은 account-region 유닛이 켜므로 시간이 더 걸린다
-- 켜기 기준이 env.hcl `vpn.regions` → SSM 으로 바뀌면 CLAUDE.md / README.md / DEVELOP.md 규칙 수정
+- 켜기 기준이 stack `egress` → SSM 으로 바뀌면 CLAUDE.md / README.md / DEVELOP.md 규칙 수정
 
 ### 매일 밤 끄기
 
-- `destroy-nightly` 의 terragrunt destroy 대신 Lambda `down --all` (EventBridge 스케줄). VPC 등 기반은 무료라 남긴다
+- `destroy-node-nightly` 의 terragrunt destroy 대신 Lambda `down --all` (EventBridge 스케줄). VPC 등 기반은 무료라 남긴다
 
 ## 정한 것
 

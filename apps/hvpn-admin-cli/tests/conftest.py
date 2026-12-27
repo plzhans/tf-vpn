@@ -12,20 +12,44 @@ from hvpn_admin.keys import keypair
 CP = "/HVPN-PRD/CP"
 BASE = CP + "/WIREGUARD"
 SERVER_PRIV, SERVER_PUB = keypair()
-# terraform (ssm-parameter ssm_vpn_node.hcl) 이 기록하는 노드 접속 정보
+# terraform (prd/ssm-parameter CONFIG/NODES) 이 기록하는 노드 접속 정보
 NODES = {
-    "ap-south-1": {"endpoint": "aps1-001.hvpn.example.com", "port": 51820, "tunnel_cidr": "10.65.100.0/24", "dns": "10.0.0.2", "allowed_ips": "0.0.0.0/0, ::/0"},
-    "ap-northeast-1": {"endpoint": "apne1-001.hvpn.example.com", "port": 51820, "tunnel_cidr": "10.66.100.0/24", "dns": "10.66.0.2", "allowed_ips": "0.0.0.0/0, ::/0"},
+    "ap-south-1": {"port": 51820, "tunnel_cidr": "10.65.100.0/24", "dns": "10.0.0.2", "allowed_ips": "0.0.0.0/0, ::/0"},
+    "ap-northeast-1": {"port": 51820, "tunnel_cidr": "10.66.100.0/24", "dns": "10.66.0.2", "allowed_ips": "0.0.0.0/0, ::/0"},
 }
 
 
-def deploy(ssm, prefix, regions=("ap-northeast-1", "ap-south-1"), server_pub=SERVER_PUB):
+_instances = itertools.count(1)
+
+
+def launch_node(prefix, region):
+    """WireGuard 가 뜬 노드처럼 wg-sync 가 쓰는 등록 (ENDPOINTS/<리전>/<인스턴스 ID> = 공인 IP). 공인 IP 를 돌려준다"""
+    n = next(_instances)
+    ip = "203.0.113.%d" % n
+    boto3.client("ssm", region_name="ap-south-1").put_parameter(
+        Name="/%s/CP/WIREGUARD/ENDPOINTS/%s/i-%017x" % (prefix, region, n), Value=ip, Type="String"
+    )
+    return ip
+
+
+def stop_nodes(prefix, region):
+    """노드가 꺼질 때 node_deregister 함수가 하는 일"""
+    ssm = boto3.client("ssm", region_name="ap-south-1")
+    names = [p["Name"] for p in ssm.get_parameters_by_path(Path="/%s/CP/WIREGUARD/ENDPOINTS/%s" % (prefix, region))["Parameters"]]
+    if names:
+        ssm.delete_parameters(Names=names)
+
+
+def deploy(ssm, prefix, regions=("ap-northeast-1", "ap-south-1"), server_pub=SERVER_PUB, nodes=True):
     base = "/%s/CP/WIREGUARD" % prefix
-    ssm.put_parameter(Name=base + "/CONFIG/REGIONS", Value=",".join(regions), Type="StringList")
     ssm.put_parameter(Name=base + "/CONFIG/DEFAULT-REGION", Value="ap-south-1", Type="String")
     ssm.put_parameter(Name=base + "/SERVER/PUBLIC-KEY", Value=server_pub, Type="String")
+    ips = {}
     for r in regions:
         ssm.put_parameter(Name=base + "/CONFIG/NODES/" + r, Value=json.dumps(NODES[r]), Type="String")
+        if nodes:
+            ips[r] = launch_node(prefix, r)
+    return ips
 
 
 @pytest.fixture(autouse=True)
@@ -54,9 +78,14 @@ def no_env(monkeypatch):
 
 
 @pytest.fixture
-def ssm():
+def node_ips():
+    return {}
+
+
+@pytest.fixture
+def ssm(node_ips):
     c = boto3.client("ssm", region_name="ap-south-1")
-    deploy(c, "HVPN-PRD")
+    node_ips.update(deploy(c, "HVPN-PRD"))
     return c
 
 
@@ -68,13 +97,8 @@ def fake_keygen():
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    (tmp_path / "terraform").mkdir()
-    (tmp_path / "terraform" / "com.hcl").write_text(
-        'locals {\n  aws_regions = {\n'
-        '    "ap-south-1"     = { short_code = "aps1", number = 0 }\n'
-        '    "ap-northeast-1" = { short_code = "apne1", number = 1 }\n'
-        "  }\n}\n"
-    )
+    (tmp_path / "terraform" / "accounts").mkdir(parents=True)
+    (tmp_path / "terraform" / "accounts" / "root.hcl").write_text("")
     (tmp_path / ".gitignore").write_text("keys/\n")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     monkeypatch.chdir(tmp_path)

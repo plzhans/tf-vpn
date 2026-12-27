@@ -6,14 +6,19 @@ set -euo pipefail
 dir=${1:-.}
 root=$(cd "$(dirname "$0")/.." && pwd)
 export AWS_ACCOUNT_ID="${AWS_ACCOUNT_ID:-000000000000}"
+export DEPENDENCY_OUTPUTS_SKIP=true
 rc=0
+
+# 대상에서 빠진 리전 폴더가 남지 않게
+terragrunt stack clean --log-level error --working-dir "$dir" >/dev/null
+terragrunt stack generate --log-level error --working-dir "$dir" >/dev/null
 
 while IFS= read -r unit; do
   echo "== scan ${unit#*terraform/}"
   terragrunt run --log-level error --working-dir "$unit" -- init -backend=false >/dev/null
   rendered=$(terragrunt render --log-level error --working-dir "$unit" --format json)
-  # 실행 위치 = .terragrunt-cache/<해시>/<해시>
-  cache=$(find "$unit/.terragrunt-cache" -mindepth 2 -maxdepth 2 -type d -print0 | xargs -0 ls -td | head -1)
+  # 실행 위치 = .terragrunt-cache/<해시>/<해시>/<cloud>/<모듈> (생성 파일이 있는 곳)
+  cache=$(find "$unit/.terragrunt-cache" -name provider.tf -not -path '*/.terraform/*' -exec dirname {} \; | head -1)
   [ -n "$cache" ] && [ -f "$cache/provider.tf" ] || { echo "캐시를 못 찾음: $unit"; rc=1; continue; }
   # terraform.tfvars.json 금지: plan / apply 가 자동으로 읽어
   # terragrunt 입력을 덮는다 (더미 계정 / 옛 값으로 배포)

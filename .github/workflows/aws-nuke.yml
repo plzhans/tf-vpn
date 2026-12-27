@@ -1,0 +1,59 @@
+# 승인 없이 돈다: terraform 이 만들지 않은 리소스 삭제 (남길 것 = nuke/aws-nuke.yaml)
+name: aws-nuke
+
+on:
+  schedule:
+    # UTC: 18:00 KST
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: "실제로 삭제 (끄면 목록만)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  nuke:
+    name: "aws:nuke"
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 55
+    # apply 중에는 태그가 아직 안 붙은 리소스가 있다
+    concurrency:
+      group: terraform-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      PREFIX: ${{ vars.PREFIX }}
+      AWS_NUKE_VERSION: "3.69.1"
+      AWS_NUKE_SHA256: e317812b5ae1119d1fb97e4b50d2cabd1a58e96c760a96f9f745b87b5c8102b7
+      # fork 한 계정이 모르고 지워지지 않게 schedule 삭제는 변수를 켜야 한다
+      DELETE: ${{ github.event_name == 'schedule' && vars.AWS_NUKE_ENABLED == 'true' || inputs.delete == true }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install aws-nuke
+        run: |
+          set -euo pipefail
+          file="${RUNNER_TEMP}/aws-nuke.tar.gz"
+          curl -fsSL -o "$file" "https://github.com/ekristen/aws-nuke/releases/download/v${AWS_NUKE_VERSION}/aws-nuke-v${AWS_NUKE_VERSION}-linux-arm64.tar.gz"
+          echo "${AWS_NUKE_SHA256}  ${file}" | sha256sum -c
+          mkdir -p "${RUNNER_TEMP}/bin"
+          tar -xzf "$file" -C "${RUNNER_TEMP}/bin" aws-nuke
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: nuke
+        run: |
+          args=(--non-interactive)
+          [ "$DELETE" != "true" ] || args+=(--delete)
+          nuke/aws-nuke.sh "${args[@]}"

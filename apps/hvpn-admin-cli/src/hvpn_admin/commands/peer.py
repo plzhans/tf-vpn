@@ -1,4 +1,5 @@
 import os
+import random
 from typing import Annotated, Optional
 
 import typer
@@ -56,20 +57,23 @@ def aws_call(fn, *args, **kwargs):
         fail("AWS: %s" % e)
 
 
+def node_ips(s, region):
+    """WireGuard 가 떠 있는 노드 (등록은 꺼질 때 node_deregister 함수가 지운다)"""
+    pages = s.client("ssm").get_paginator("get_parameters_by_path").paginate(Path=s.endpoints_path(region))
+    return sorted(p["Value"] for pg in pages for p in pg["Parameters"])
+
+
 def endpoint(ctx, st, region):
-    """파라미터를 만들기 전에 부른다 (없으면 멈춘다)"""
+    """파라미터를 만들기 전에 부른다 (없으면 멈춘다). Endpoint = 그 리전에서 WireGuard 가 떠 있는 노드 하나의 공인 IP"""
     s: Settings = ctx.obj
     node = aws_call(st.node, region)
     server_key = aws_call(st.server_public_key)
-    if node["endpoint"]:
-        return node, server_key, "%s:%d" % (node["endpoint"], node["port"])
-    addrs = aws_call(
-        s.client("ec2", region).describe_addresses, Filters=[{"Name": "tag:Name", "Values": [s.eip_name(region)]}]
-    )["Addresses"]
-    if not addrs:
-        fail("no VPN_NODE_DOMAIN and no node in %s (EIP %s): deploy the node first" % (region, s.eip_name(region)))
-    typer.echo("warning: no VPN_NODE_DOMAIN, Endpoint is the current IP %s. It changes on every deploy" % addrs[0]["PublicIp"], err=True)
-    return node, server_key, "%s:%d" % (addrs[0]["PublicIp"], node["port"])
+    ips = aws_call(node_ips, s, region)
+    if not ips:
+        fail("no ready node in %s (%s): deploy the node, or wait for its WireGuard to come up" % (region, s.endpoints_path(region)))
+    ip = random.choice(ips)
+    typer.echo("note: Endpoint is node IP %s. After the node is replaced, run peer config --force" % ip, err=True)
+    return node, server_key, "%s:%d" % (ip, node["port"])
 
 
 def save(name, conf, out_dir, no_qr, zipped):

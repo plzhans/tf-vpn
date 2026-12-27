@@ -17,7 +17,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: ${{ github.workspace }}/.ci-bin
-        key: tf-tg-bin-${{ runner.os }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}-${{ steps.ver.outputs.trivy }}
+        key: tf-tg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.ver.outputs.tf }}-${{ steps.ver.outputs.tg }}-${{ steps.ver.outputs.trivy }}
 
     - name: Install
       if: steps.cache.outputs.cache-hit != 'true'
@@ -25,11 +25,17 @@ runs:
       run: |
         set -euo pipefail
         mkdir -p .ci-bin
-        curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${{ steps.ver.outputs.tf }}/terraform_${{ steps.ver.outputs.tf }}_linux_amd64.zip"
+        # lock 은 linux_arm64 만 (runs-on: ubuntu-24.04-arm)
+        case "${{ runner.arch }}" in
+          ARM64) arch=arm64; trivy_arch=ARM64 ;;
+          X64) arch=amd64; trivy_arch=64bit ;;
+          *) echo "unsupported runner arch: ${{ runner.arch }}" >&2; exit 1 ;;
+        esac
+        curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${{ steps.ver.outputs.tf }}/terraform_${{ steps.ver.outputs.tf }}_linux_${arch}.zip"
         unzip -o -q /tmp/tf.zip terraform -d .ci-bin
-        curl -fsSL -o .ci-bin/terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${{ steps.ver.outputs.tg }}/terragrunt_linux_amd64"
+        curl -fsSL -o .ci-bin/terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${{ steps.ver.outputs.tg }}/terragrunt_linux_${arch}"
         chmod +x .ci-bin/terragrunt
-        curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${{ steps.ver.outputs.trivy }}/trivy_${{ steps.ver.outputs.trivy }}_Linux-64bit.tar.gz" | tar -xz -C .ci-bin trivy
+        curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${{ steps.ver.outputs.trivy }}/trivy_${{ steps.ver.outputs.trivy }}_Linux-${trivy_arch}.tar.gz" | tar -xz -C .ci-bin trivy
 
     - name: Add to PATH
       shell: bash
@@ -46,10 +52,9 @@ runs:
         echo "TG_PROVIDER_CACHE=1" >> "$GITHUB_ENV"
         echo "TG_PROVIDER_CACHE_DIR=${{ runner.temp }}/tg-providers" >> "$GITHUB_ENV"
 
+    # restore-keys 금지: provider 를 안 받는 fmt-check 가 옛 캐시를 새 키로 저장해 버린다
     - name: Cache providers
       uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/tg-providers
-        key: tg-providers-${{ runner.os }}-${{ hashFiles('terraform/**/.terraform.lock.hcl') }}
-        restore-keys: |
-          tg-providers-${{ runner.os }}-
+        key: tg-providers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('terraform/**/.terraform.lock.hcl') }}

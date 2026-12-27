@@ -17,7 +17,7 @@ def value(ssm, name):
 
 def names(ssm):
     pages = ssm.get_paginator("get_parameters_by_path").paginate(Path=CP, Recursive=True)
-    skip = ("/CONFIG/", "/SERVER/", "/SEQ/")
+    skip = ("/CONFIG/", "/SERVER/", "/SEQ/", "/ENDPOINTS/")
     return sorted(p["Name"] for page in pages for p in page["Parameters"] if not any(k in p["Name"] for k in skip))
 
 
@@ -39,13 +39,14 @@ def test_config(st):
 
 
 def test_config_missing(st, ssm):
-    ssm.delete_parameter(Name=BASE + "/CONFIG/REGIONS")
+    ssm.delete_parameter(Name=BASE + "/CONFIG/DEFAULT-REGION")
     with pytest.raises(peers.PeerError, match="deploy first"):
         st.config()
 
 
-def test_config_none_means_no_regions(st, ssm, fake_keygen):
-    ssm.put_parameter(Name=BASE + "/CONFIG/REGIONS", Value="NONE", Type="StringList", Overwrite=True)
+def test_config_no_nodes_means_no_regions(st, ssm, fake_keygen):
+    for r in ("ap-northeast-1", "ap-south-1"):
+        ssm.delete_parameter(Name=BASE + "/CONFIG/NODES/" + r)
     with pytest.raises(peers.PeerError, match="enabled: none"):
         st.add("alice", keygen=fake_keygen)
 
@@ -60,6 +61,28 @@ def test_add_issues_ids(st, ssm, fake_keygen):
     assert json.loads(value(ssm, CP + "/USERS/1/DEVICES/1")) == {"name": "device-1"}
     assert value(ssm, BASE + "/HOSTS/ap-south-1/2") == "1/1"
     assert json.loads(value(ssm, BASE + "/PEERS/ap-south-1/1/1")) == {"public_key": p["public_key"], "host": 2}
+
+
+def tags(ssm, name):
+    found = ssm.list_tags_for_resource(ResourceType="Parameter", ResourceId=name)["TagList"]
+    return {t["Key"]: t["Value"] for t in found}
+
+
+def test_created_parameters_tagged(st, ssm, fake_keygen):
+    st.add("alice", keygen=fake_keygen)
+    st.add("alice", keygen=fake_keygen)
+    for name in names(ssm) + [CP + "/SEQ/USERS", CP + "/SEQ/DEVICES"]:
+        assert tags(ssm, name) == {"ManagedBy": "Application", "CreatedBy": "hvpn-admin-cli"}, name
+
+
+def test_rotate_keeps_tags_and_tags_missing_key(st, ssm, fake_keygen):
+    st.add("alice", keygen=fake_keygen)
+    key = BASE + "/CLIENTS/1/1/PRIVATE-KEY"
+    for missing in (False, True):
+        if missing:
+            ssm.delete_parameter(Name=key)
+        st.rotate(st.targets("alice")[1][0], keygen=fake_keygen)
+        assert tags(ssm, key) == {"ManagedBy": "Application", "CreatedBy": "hvpn-admin-cli"}
 
 
 def test_second_device_same_user(st, fake_keygen):

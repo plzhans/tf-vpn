@@ -5,10 +5,8 @@ from typing import Optional
 
 import boto3
 
-# vpn-node node_config.hcl node_number (리전당 노드 하나)
-NODE_NUMBER = 1
 
-# com.hcl aws_regions short_code 규칙: ap-northeast-2 → apne2
+# terraform/accounts/regions.hcl short_code 규칙: ap-northeast-2 → apne2
 _DIRECTIONS = {
     "north": "n", "south": "s", "east": "e", "west": "w", "central": "c",
     "northeast": "ne", "southeast": "se", "northwest": "nw", "southwest": "sw",
@@ -104,13 +102,13 @@ class Settings:
         # ssm-parameter/conf.hcl path 와 같은 규칙
         return "%s/WIREGUARD" % self.cp_path
 
-    def node_name(self, region):
-        # vpn-node node_ec2_egress.hcl 의 인스턴스 이름 (HVPN-PRD-EC2-EGRESS-APS1-001)
-        return "%s-EC2-EGRESS-%s-%03d" % (self.name_prefix, short_code(region).upper(), NODE_NUMBER)
+    def endpoints_path(self, region):
+        # 노드가 wg-quick@wg0 이 떠 있는 동안 <이 경로>/<인스턴스 ID> = 공인 IP 를 쓴다 (catalog/stacks/vpn-node endpoint_path)
+        return "%s/ENDPOINTS/%s" % (self.wireguard_path, region)
 
-    def eip_name(self, region):
-        # vpn-node node_eip_egress.hcl 의 EIP 이름 (HVPN-PRD-EIP-EGRESS-APS1-001)
-        return "%s-EIP-EGRESS-%s-%03d" % (self.name_prefix, short_code(region).upper(), NODE_NUMBER)
+    def node_asg(self, region):
+        # vpn-node 모듈의 ASG 이름. 노드 인스턴스에 aws:autoscaling:groupName 으로 붙는다 (Name 은 노드마다 인스턴스 ID 가 붙어 다르다)
+        return "%s-EC2-EGRESS-%s-ASG" % (self.name_prefix, short_code(region).upper())
 
     def session(self):
         if self._session is None:

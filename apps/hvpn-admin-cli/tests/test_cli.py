@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from hvpn_admin.app import app
-from conftest import BASE, CP, NODES, SERVER_PUB, deploy
+from conftest import BASE, CP, NODES, SERVER_PUB, deploy, launch_node, stop_nodes
 from hvpn_admin.keys import public_key
 
 runner = CliRunner()
@@ -79,9 +79,9 @@ def test_missing_config(repo, ssm):
     assert "deploy first" in r.output
 
 
-def test_dry_run_add(repo, ssm):
+def test_dry_run_add(repo, ssm, node_ips):
     r = run("peer", "add", "--username", "bob", "--region", "ap-south-1", "--out", "keys/", "--dry-run")
-    assert "Dry run: would add a device to bob (new user)  host 2  region ap-south-1  endpoint aps1-001.hvpn.example.com:51820" in r.output
+    assert "Dry run: would add a device to bob (new user)  host 2  region ap-south-1  endpoint %s:51820" % node_ips["ap-south-1"] in r.output
     assert "PrivateKey" not in r.output and "Apply" not in r.output
     assert peer_names(ssm) == [] and not (repo / "keys").exists()
 
@@ -148,7 +148,7 @@ def test_non_interactive_confirms(repo, ssm):
 
 def test_wrong_prefix(repo, ssm):
     r = run("--non-interactive", "--prefix", "other", "peer", "list", ok=False)
-    assert "/OTHER-PRD/CP/WIREGUARD/CONFIG not found" in r.output and "hvpn-admin show" in r.output
+    assert "/OTHER-PRD/CP/WIREGUARD/CONFIG/DEFAULT-REGION not found" in r.output and "hvpn-admin show" in r.output
 
 
 @pytest.fixture
@@ -161,13 +161,13 @@ def conf_of(path):
     return dict(re.findall(r"^(\w+) = (.+)$", path.read_text(), re.M))
 
 
-def test_add_writes_conf_and_qr(repo, ssm, outdir):
+def test_add_writes_conf_and_qr(repo, ssm, node_ips, outdir):
     out = outdir / "out"
     r = run("peer", "add", "--username", "bob", "--region", "ap-south-1", "--out", str(out), "--no-push")
     conf = out / "bob-device-1.conf"
     v = conf_of(conf)
     assert v["Address"] == "10.65.100.2/32" and v["DNS"] == "10.0.0.2"
-    assert v["PublicKey"] == SERVER_PUB and v["Endpoint"] == "aps1-001.hvpn.example.com:51820"
+    assert v["PublicKey"] == SERVER_PUB and v["Endpoint"] == "%s:51820" % node_ips["ap-south-1"]
     assert v["AllowedIPs"] == "0.0.0.0/0, ::/0"
     peer = json.loads(ssm.get_parameter(Name=BASE + "/PEERS/ap-south-1/1/1")["Parameter"]["Value"])
     assert public_key(v["PrivateKey"]) == peer["public_key"]
@@ -235,40 +235,32 @@ def test_server_key_unset_stops_before_writing(repo, ssm):
     assert "server public key not set" in r.output and peer_names(ssm) == []
 
 
-def test_node_config_missing_stops_before_writing(repo, ssm):
+def test_node_config_missing_means_region_off(repo, ssm):
     ssm.delete_parameter(Name=BASE + "/CONFIG/NODES/ap-south-1")
     r = run("peer", "add", "--username", "bob", *FULL, ok=False)
-    assert "CONFIG/NODES/ap-south-1 not found" in r.output and peer_names(ssm) == []
+    assert "region not enabled: ap-south-1" in r.output and peer_names(ssm) == []
 
 
-def no_domain(ssm):
-    node = dict(NODES["ap-south-1"], endpoint="")
-    ssm.put_parameter(Name=BASE + "/CONFIG/NODES/ap-south-1", Value=json.dumps(node), Type="String", Overwrite=True)
+def test_multiple_nodes_pick_one(repo, ssm, node_ips, outdir):
+    second = launch_node("HVPN-PRD", "ap-south-1")
+    run("peer", "add", "--username", "bob", *FULL, "--out", str(outdir))
+    assert conf_of(outdir / "bob-device-1.conf")["Endpoint"] in ("%s:51820" % node_ips["ap-south-1"], "%s:51820" % second)
 
 
-def test_no_domain_uses_node_eip(repo, ssm, outdir):
-    no_domain(ssm)
-    ec2 = boto3.client("ec2", region_name="ap-south-1")
-    a = ec2.allocate_address(Domain="vpc")
-    ec2.create_tags(Resources=[a["AllocationId"]], Tags=[{"Key": "Name", "Value": "HVPN-PRD-EIP-EGRESS-APS1-001"}])
-    r = run("peer", "add", "--username", "bob", *FULL, "--out", str(outdir))
-    assert "changes on every deploy" in r.output
-    assert conf_of(outdir / "bob-device-1.conf")["Endpoint"] == "%s:51820" % a["PublicIp"]
-
-
-def test_no_domain_no_node(repo, ssm):
-    no_domain(ssm)
+def test_no_ready_node(repo, ssm):
+    stop_nodes("HVPN-PRD", "ap-south-1")
     r = run("peer", "add", "--username", "bob", *FULL, ok=False)
-    assert "no VPN_NODE_DOMAIN and no node" in r.output and peer_names(ssm) == []
+    assert "no ready node in ap-south-1" in r.output and peer_names(ssm) == []
 
 
 def test_config_regenerates(repo, ssm, outdir):
     run("peer", "add", "--username", "bob", *FULL, "--zip", "--out", str(outdir / "a"))
-    node = dict(NODES["ap-south-1"], endpoint="new.hvpn.example.com")
-    ssm.put_parameter(Name=BASE + "/CONFIG/NODES/ap-south-1", Value=json.dumps(node), Type="String", Overwrite=True)
+    # 노드 교체: 이전 노드가 내려가고 새 IP 로 뜬다
+    stop_nodes("HVPN-PRD", "ap-south-1")
+    new_ip = launch_node("HVPN-PRD", "ap-south-1")
     run("peer", "config", "--device-id", "1", "--from", str(outdir / "a" / "bob-device-1.zip"), "--no-qr", "--out", str(outdir / "b"))
     v = conf_of(outdir / "b" / "bob-device-1.conf")
-    assert v["Endpoint"] == "new.hvpn.example.com:51820" and v["Address"] == "10.65.100.2/32"
+    assert v["Endpoint"] == "%s:51820" % new_ip and v["Address"] == "10.65.100.2/32"
     run("peer", "config", "--device-id", "1", "--no-qr", "--out", str(outdir / "b"), ok=False)
     run("peer", "config", "--device-id", "1", "--no-qr", "--out", str(outdir / "b"), "--force")
     assert conf_of(outdir / "b" / "bob-device-1.conf")["PrivateKey"] == v["PrivateKey"]
@@ -399,7 +391,7 @@ def test_reset_users(repo, ssm):
     lines = [l.split()[1] for l in r.output.splitlines() if l.strip().startswith("delete ")]
     assert lines[0].startswith(BASE + "/PEERS/") and lines[-1] == CP + "/USERS/2"
     run("peer", "reset", "users", "-y", "--no-push")
-    left = [n for n in all_names(ssm) if "/CONFIG/" not in n and "/SERVER/" not in n]
+    left = [n for n in all_names(ssm) if not any(k in n for k in ("/CONFIG/", "/SERVER/", "/ENDPOINTS/"))]
     assert left == [CP + "/SEQ/DEVICES", CP + "/SEQ/USERS"]
     assert "Nothing to reset" in run("peer", "reset", "users", "-y").output
     assert "Added bob (#3)" in run("peer", "add", "--username", "bob", *FULL).output

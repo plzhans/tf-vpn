@@ -15,24 +15,30 @@ terraform.rc
 # Terragrunt
 **/.terragrunt-cache/
 **/.terragrunt-stack/
-# terragrunt generate 결과물 (com.hcl / env.hcl 이 유닛 폴더에 생성)
-terraform/*/**/backend.tf
-terraform/*/**/provider.tf
-terraform/*/**/versions.tf
-!terraform/modules/**/versions.tf
+# terragrunt generate 결과물 (root.hcl / aws.hcl 이 유닛 폴더에 생성)
+terraform/accounts/**/backend.tf
+terraform/accounts/**/provider.tf
+terraform/accounts/**/versions_override.tf
 # make tf-test 가 모듈 폴더에서 init 할 때 생긴다 (모듈은 provider 버전을 고정하지 않는다)
-terraform/modules/**/.terraform.lock.hcl
+terraform/catalog/modules/**/.terraform.lock.hcl
 
 # Local & sensitive files
 *.tfvars
 *.tfvars.json
 !example.tfvars
 .env
+.env.*
+!.env.example
+.direnv/
+*.pem
+*.key
 # 작업 결과물 (어느 폴더든). hvpn-admin 기기 설정(개인키) = temp/peers/<name_prefix>/
 temp/
 
 # WireGuard client config (로컬로 받아온 클라이언트 설정)
 *.conf
+# 노드 userdata 로 들어가는 설정은 커밋한다
+!terraform/catalog/units/**/userdata/files/*.conf
 
 # macOS
 .DS_Store
@@ -41,6 +47,8 @@ temp/
 # Editor
 .idea/
 .vscode/
+.claude/
+.github/modernize/
 *.swp
 
 # CI 바이너리 캐시

@@ -1,0 +1,69 @@
+# destroy 는 실행 버튼이 곧 승인, destroy-all 만 따로 승인받는다
+name: destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      working_dir:
+        description: "대상 계정 폴더"
+        default: terraform/accounts/main
+
+permissions:
+  contents: read
+
+env:
+  TG_NON_INTERACTIVE: "true"
+  TF_IN_AUTOMATION: "true"
+  WORKING_DIR: ${{ inputs.working_dir }}
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  STATE_REGION: ${{ vars.STATE_REGION }}
+  PREFIX: ${{ vars.PREFIX }}
+  ENV: ${{ vars.ENV }}
+  AWS_MAIN_REGION: ${{ vars.AWS_MAIN_REGION }}
+  BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
+  # TERRAFORM_ROLE_ARN 은 env 로 넘기지 말 것:
+  # provider 가 같은 역할을 한 번 더 assume 한다
+
+jobs:
+  # concurrency 없음: 승인 대기 중인 apply 에 막히지 않게.
+  # 동시 실행은 state 잠금이 막는다
+  destroy:
+    name: "tf:destroy"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: destroy
+        run: terragrunt run --all --working-dir "$WORKING_DIR" -- destroy -no-color -lock-timeout=15m
+
+  destroy-all:
+    name: "tf:destroy-all"
+    needs: destroy
+    runs-on: ubuntu-24.04-arm
+    environment: destroy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DESTROY_ALL: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-tools
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: destroy-all
+        run: terragrunt run --all --working-dir "$WORKING_DIR" -- destroy -no-color -lock-timeout=15m
