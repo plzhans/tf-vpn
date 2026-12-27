@@ -53,8 +53,8 @@ Variables / secrets (**Settings → Secrets and variables → Actions**):
 | Type | Name | Required | Description | Note |
 |---|---|---|---|---|
 | Variable | `TERRAFORM_ROLE_ARN` | Yes | terraform 실행 AWS role ARN | Step 2 output |
-| Variable | `AWS_ACCOUNT_ID` | Yes | 배포할 AWS 계정 ID | Step 2 output |
-| Variable | `BUDGET_EMAIL` | | 비용 알림 메일 ([3-1](#3-1-비용-알림-메일-선택)) | Default none: budget without email |
+| Secret | `AWS_ACCOUNT_ID` | Yes | 배포할 AWS 계정 ID | Step 2 output |
+| Secret | `BUDGET_EMAIL` | | 비용 알림 메일 ([3-1](#3-1-비용-알림-메일-선택)) | Default none: budget without email |
 | Variable | `AWS_MAIN_REGION` | | VPN 기본 리전 (vpc / Parameter Store) | Default `ap-south-1` |
 | Variable | `AWS_REGION` | | CI 가 AWS 에 로그인하는 리전 | Default `ap-south-1` |
 | Variable | `AWS_NUKE_ENABLED` | | `true` 면 매일 terraform 밖 리소스 삭제 ([3-2](#3-2-terraform-밖-리소스-매일-삭제-선택)) | Default none: list only |
@@ -63,7 +63,7 @@ Variables / secrets (**Settings → Secrets and variables → Actions**):
 
 fork 한 저장소 **Settings** 에서:
 
-1. **Secrets and variables → Actions → Variables** → `TERRAFORM_ROLE_ARN`, `AWS_ACCOUNT_ID` 추가
+1. **Secrets and variables → Actions** → **Variables** 에 `TERRAFORM_ROLE_ARN`, **Secrets** 에 `AWS_ACCOUNT_ID` 추가
 2. **Environments → New environment** → `production` → **Required reviewers** 에 나를 추가
 3. 같은 방법으로 `destroy` 도 만든다
 
@@ -73,7 +73,7 @@ fork 한 저장소 **Settings** 에서:
 
 ```bash
 gh variable set TERRAFORM_ROLE_ARN --repo "$GITHUB_REPO" --body "$TERRAFORM_ROLE_ARN"
-gh variable set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body "$AWS_ACCOUNT_ID"
+gh secret set AWS_ACCOUNT_ID --repo "$GITHUB_REPO" --body "$AWS_ACCOUNT_ID"
 ```
 
 `production`, `destroy` 를 만들고 승인자를 나로 지정한다.
@@ -88,10 +88,10 @@ gh api -X PUT "repos/$GITHUB_REPO/environments/destroy" -F 'reviewers[][type]=Us
 배포하면 일 예산 $0.01 (AWS Budgets, `BUDGET-DAILY`) 이 만들어진다. 메일을 등록하면 실제로 1센트라도 청구된 날마다 메일이 온다. 크레딧으로 낸 비용은 빼고 보므로 크레딧이 남아 있는 동안은 오지 않는다. 예산은 매일 삭제에서 빠진다. 안 하면 건너뛴다 (예산만 있고 메일은 없다).
 
 ```bash
-gh variable set BUDGET_EMAIL --repo "$GITHUB_REPO" --body me@example.com
+gh secret set BUDGET_EMAIL --repo "$GITHUB_REPO" --body me@example.com
 ```
 
-메일을 끌 때는 변수를 지우고 다시 배포한다. 기간과 금액은 [account.hcl](terraform/accounts/main/account.hcl) `budget` (`period`, `limit_usd`). `limit_usd` 를 비우면 예산을 만들지 않는다.
+메일을 끌 때는 secret 을 지우고 다시 배포한다. 기간과 금액은 [account.hcl](terraform/accounts/main/account.hcl) `budget` (`period`, `limit_usd`). `limit_usd` 를 비우면 예산을 만들지 않는다.
 
 ### 3-2. terraform 밖 리소스 매일 삭제 (선택)
 

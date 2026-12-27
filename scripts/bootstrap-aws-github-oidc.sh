@@ -130,7 +130,7 @@ aws iam attach-role-policy --role-name "${ROLE_NAME}" --policy-arn arn:aws:iam::
 echo "      attached"
 
 echo
-echo "Done. Values for GitHub Variables (step 3)."
+echo "Done. Values for GitHub Variables / Secrets (step 3)."
 echo "Paste into your terminal to set them as shell variables:"
 echo
 echo "GITHUB_REPO=${GITHUB_REPO}"

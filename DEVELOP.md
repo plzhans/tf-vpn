@@ -395,7 +395,8 @@ state 버킷은 `make tf-bootstrap` 으로 처음 한 번 만든다. CI 는 plan
 - plan 파일(`-out`)은 apply 에 재사용하지 않는다. 의존 유닛이 아직 없으면 plan 에 mock 값이 들어가 그대로 apply 할 수 없기 때문 (state 를 유닛별로 나눈 구조의 한계). plan 은 열람용으로 `plan.log` 아티팩트(7일 보관)와 Job Summary 에 남기고, apply 는 `run --all apply` 가 의존 순서대로 실제 값으로 다시 계산한다.
 - mock(`mock_outputs`)은 `validate` / `plan` / `init` / `destroy` 에만 허용한다. 유닛 하나만 plan 해도 의존 유닛이 없으면 mock 으로 돌고, `apply` 에는 쓰이지 않는다.
 - 모든 job 은 계정 폴더 전체를 실행한다.
-- Repository Variables: `AWS_ACCOUNT_ID`, `STATE_REGION` (비우면 ap-northeast-2), `PREFIX` / `ENV` / `AWS_MAIN_REGION` (비우면 env.hcl 기본값), `TERRAFORM_ROLE_ARN`, `BUDGET_EMAIL`, `AWS_REGION` (OIDC 로그인 리전, 기본 ap-south-1), `AWS_NUKE_ENABLED` (`true` 면 aws-nuke 가 매일 삭제).
+- Repository Secrets: `AWS_ACCOUNT_ID`, `BUDGET_EMAIL` (공개 저장소는 로그도 공개라 `***` 로 가린다. 아티팩트는 가려지지 않아 plan job 이 계정 ID 를 직접 가리고, 메일은 budget 모듈이 `sensitive` 로 가린다).
+- Repository Variables: `STATE_REGION` (비우면 ap-northeast-2), `PREFIX` / `ENV` / `AWS_MAIN_REGION` (비우면 env.hcl 기본값), `TERRAFORM_ROLE_ARN`, `AWS_REGION` (OIDC 로그인 리전, 기본 ap-south-1), `AWS_NUKE_ENABLED` (`true` 면 aws-nuke 가 매일 삭제).
 
 ### OIDC
 

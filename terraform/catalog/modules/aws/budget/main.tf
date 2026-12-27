@@ -18,7 +18,7 @@ resource "aws_budgets_budget" "this" {
       comparison_operator        = notification.value.comparison_operator
       threshold                  = notification.value.threshold
       threshold_type             = notification.value.threshold_type
-      subscriber_email_addresses = notification.value.emails
+      subscriber_email_addresses = sensitive(notification.value.emails)
     }
   }
 

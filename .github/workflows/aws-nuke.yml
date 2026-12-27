@@ -28,7 +28,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
       PREFIX: ${{ vars.PREFIX }}
       AWS_NUKE_VERSION: "3.69.1"
       AWS_NUKE_SHA256: e317812b5ae1119d1fb97e4b50d2cabd1a58e96c760a96f9f745b87b5c8102b7

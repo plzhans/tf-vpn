@@ -17,12 +17,12 @@ env:
   TF_IN_AUTOMATION: "true"
   # push 는 기본 계정
   WORKING_DIR: ${{ inputs.working_dir || 'terraform/accounts/main' }}
-  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
   STATE_REGION: ${{ vars.STATE_REGION }}
   PREFIX: ${{ vars.PREFIX }}
   ENV: ${{ vars.ENV }}
   AWS_MAIN_REGION: ${{ vars.AWS_MAIN_REGION }}
-  BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
+  BUDGET_EMAIL: ${{ secrets.BUDGET_EMAIL }}
   # TERRAFORM_ROLE_ARN 은 env 로 넘기지 말 것:
   # provider 가 같은 역할을 한 번 더 assume 한다
 
@@ -104,7 +104,9 @@ jobs:
       - name: plan
         run: |
           set -o pipefail
-          terragrunt run --all --backend-bootstrap --working-dir "$WORKING_DIR" -- plan -lock=false -no-color 2>&1 | tee plan.log
+          # secret 은 로그에서만 가려진다. 아티팩트 (plan.log) 는 직접 가린다
+          terragrunt run --all --backend-bootstrap --working-dir "$WORKING_DIR" -- plan -lock=false -no-color 2>&1 |
+            sed -u "s/${AWS_ACCOUNT_ID}/***/g" | tee plan.log
 
       - name: summary
         if: always()

@@ -15,12 +15,12 @@ env:
   TG_NON_INTERACTIVE: "true"
   TF_IN_AUTOMATION: "true"
   WORKING_DIR: ${{ inputs.working_dir }}
-  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
   STATE_REGION: ${{ vars.STATE_REGION }}
   PREFIX: ${{ vars.PREFIX }}
   ENV: ${{ vars.ENV }}
   AWS_MAIN_REGION: ${{ vars.AWS_MAIN_REGION }}
-  BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
+  BUDGET_EMAIL: ${{ secrets.BUDGET_EMAIL }}
   # TERRAFORM_ROLE_ARN 은 env 로 넘기지 말 것:
   # provider 가 같은 역할을 한 번 더 assume 한다
 
